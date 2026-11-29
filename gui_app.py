@@ -1173,6 +1173,22 @@ def _medir_llamadas():
             setattr(API, nombre, envolver(nombre, funcion))
 
 
+def _barra_del_color_de_la_app(window):
+    """Windows: barra de título con los colores de la barra superior de la app, en vez de blanca."""
+    if sys.platform != "win32":
+        return   # en Linux la barra la dibuja el escritorio
+    try:
+        import ctypes
+        hwnd = window.native.Handle.ToInt64()
+        dwm = ctypes.windll.dwmapi
+        # 20: modo oscuro (Windows 10 y 11); 35/36/34: fondo, texto y borde (solo Windows 11). Colores en 0xBBGGRR
+        for atributo, valor in ((20, 1), (35, 0x0033281F), (36, 0x00C7C6C5), (34, 0x009EA245)):
+            dato = ctypes.c_int(valor)
+            dwm.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), atributo, ctypes.byref(dato), ctypes.sizeof(dato))
+    except Exception as e:   # sin color la app funciona igual
+        print(f"[VENTANA] No se pudo pintar la barra de título: {e}")
+
+
 # Prepara la carpeta de trabajo, crea la ventana y deja la app funcionando hasta que se cierre.
 def main():
     # La base local, las ROMs y la caché usan rutas relativas: desde otra carpeta aparecerían vacías
@@ -1195,6 +1211,7 @@ def main():
         resizable=True
     )
     api.set_window(window)
+    window.events.shown += lambda: _barra_del_color_de_la_app(window)
     # RETRO_DEBUG=1 abre las herramientas de desarrollo (en Qt abre una ventana extra)
     try:
         webview.start(debug=os.environ.get("RETRO_DEBUG") == "1", gui=_elegir_motor(), http_server=True)
