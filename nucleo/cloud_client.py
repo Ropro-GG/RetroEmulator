@@ -810,6 +810,7 @@ class CloudClient:
             "leido": bool(m.get("leido_en")),
         }
 
+    # Abre un mensaje cifrado y lo deja listo para la pantalla
     def _abierto_para_ui(self, m):
         abierto = self.llaves.abrir(m)
         return {"tipo": abierto.get("tipo", "texto"), "contenido": abierto.get("contenido", ""),
@@ -1049,6 +1050,7 @@ class CloudClient:
                 pass
         return resultado
 
+    # Envía una imagen por chat a un amigo
     def enviar_imagen(self, amigo_id, datos):
         error = self._requiere_sesion()
         if error:
@@ -1206,6 +1208,7 @@ class CloudClient:
         except Exception as e:
             print(f"[SOCIAL] No se pudieron guardar los puntos de logros: {self._error_social(e)}")
 
+    # Puntos de RetroAchievements guardados en el perfil
     def _puntos_ra(self, user_id):
         try:
             filas = self.client.table("profiles").select("ra_puntos").eq("id", user_id).execute().data or []
@@ -1932,6 +1935,7 @@ class CloudClient:
         except Exception as e:
             return {"exito": False, "error": self._error_social(e)}
 
+    # Sube una foto nueva de perfil
     def subir_avatar(self, ruta_imagen_local):
         if not self.client or not self.usuario_actual:
             return {"exito": False, "error": "Debes iniciar sesión."}

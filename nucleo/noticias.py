@@ -34,6 +34,7 @@ FUENTES_EN_ESPERA = (
 )
 
 
+# Quita el www. del sitio para compararlo
 def _sin_www(host):
     return (host or "").removeprefix("www.")
 
@@ -77,6 +78,7 @@ def _fecha_iso(texto):
     return fecha.astimezone(timezone.utc).isoformat()
 
 
+# Enlace principal de una entrada Atom
 def _enlace_atom(entrada):
     for enlace in entrada.findall(_ATOM + "link"):
         if enlace.get("rel", "alternate") == "alternate":
@@ -156,6 +158,7 @@ _por_fuente = {}   # fuente -> notas de la última lectura correcta
 _leido_en = 0.0
 
 
+# Vuelve a leer un sitio; si falla, queda su lectura anterior
 def _actualizar_fuente(fuente, url):
     try:
         _por_fuente[fuente] = leer_feed(_descargar(url), fuente, urlparse(url).hostname)

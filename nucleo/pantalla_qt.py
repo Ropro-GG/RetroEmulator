@@ -36,6 +36,7 @@ QPushButton:hover, QPushButton:focus { border-color: #66FCF1; }
 class _Selector(QDialog):
     """Ventana para elegir qué compartir: una pantalla completa o una ventana."""
 
+    # Ventana para elegir qué pantalla o ventana compartir
     def __init__(self, solicitud, padre=None):
         super().__init__(padre)
         self.setWindowTitle("Compartir pantalla")
@@ -71,6 +72,7 @@ class _Selector(QDialog):
         lista.itemDoubleClicked.connect(lambda *_: self.accept())
         return lista
 
+    # Activa Compartir solo si hay algo elegido
     def _actualizar_boton(self, *_):
         self.compartir.setEnabled(self.pestanas.currentWidget().currentItem() is not None)
 
@@ -107,14 +109,17 @@ def activar():
     pagina.onFeaturePermissionRequested  # noqa: B018
     QWebEnginePage.desktopMediaRequested  # noqa: B018
 
+    # Agrega opciones a Chromium menos la que rompe la captura
     def sin_opcion_incompatible(variable, *valores):
         agregar_opciones(variable, *[v for v in valores if v != _OPCION_INCOMPATIBLE])
 
+    # Página web con captura de pantalla activada y nuestro selector
     def crear(self, *args, **kwargs):
         crear_pagina(self, *args, **kwargs)
         self.settings().setAttribute(QWebEngineSettings.WebAttribute.ScreenCaptureEnabled, True)
         self.desktopMediaRequested.connect(lambda solicitud: _mostrar_selector(solicitud, self.parent()))
 
+    # Permite cámara, micrófono y pantalla; niega lo demás
     def permiso(self, url, funcion):
         politica = QWebEnginePage.PermissionPolicy
         self.setFeaturePermission(url, funcion, politica.PermissionGrantedByUser if funcion in _PERMITIDOS

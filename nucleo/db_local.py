@@ -240,6 +240,7 @@ def aceptar_llave_amigo(cuenta, amigo, llave):
         """, (cuenta, amigo, llave))
 
 
+# Marca si la llave de un amigo fue verificada a mano
 def marcar_llave_verificada(cuenta, amigo, llave, verificada):
     with obtener_conexion() as conn:
         conn.execute("UPDATE llaves_amigos SET verificada = ? WHERE cuenta = ? AND amigo = ? AND llave = ?;",
@@ -343,6 +344,7 @@ def sumar_tiempo(usuario, consola_id, titulo, segundos):
         conn.commit()
 
 
+# Tiempo jugado y última vez de un juego
 def obtener_tiempo(consola_id, titulo):
     with obtener_conexion() as conn:
         fila = conn.execute("SELECT segundos, ultima_vez FROM tiempo_juego WHERE usuario_id = ? AND consola_id = ? AND titulo = ?;",
@@ -353,10 +355,12 @@ def obtener_tiempo(consola_id, titulo):
 # --- COLECCIÓN: juegos agregados desde el Catálogo sin su archivo ---
 # Su ruta_rom es "coleccion:<consola>:<título>": no es un archivo, y ruta_rom debe ser única.
 
+# True si el juego está en la colección sin archivo
 def es_de_coleccion(ruta_rom):
     return (ruta_rom or "").startswith("coleccion:")
 
 
+# Agrega un juego del catálogo a la biblioteca sin archivo
 def agregar_a_coleccion(consola_id, identificativo, titulo):
     ruta = f"coleccion:{identificativo}:{titulo}"
     registrar_juego(consola_id, titulo, ruta)

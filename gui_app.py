@@ -197,6 +197,7 @@ class API:
     def cambiar_username(self, nuevo_username):
         return self.cloud.cambiar_username(nuevo_username)
 
+    # Guarda el color elegido para el banner (vacío = el de la app)
     def guardar_banner_color(self, color):
         return self.cloud.guardar_banner(color or None)
 
@@ -516,11 +517,13 @@ class API:
         return {"exito": True, **self.cloud.resumen_comunidad(identificativo, titulo),
                 "amigos": self.cloud.obtener_amigos_que_jugaron(identificativo, titulo)}
 
+    # Publicaciones o guías de la comunidad de un juego
     def comunidad_publicaciones(self, identificativo, titulo, tipo="post", antes_id=None):
         if tipo not in ("post", "guia"):
             return {"exito": False, "error": "Tipo no válido."}
         return self.cloud.obtener_publicaciones(antes_id, None, clave_juego(identificativo, titulo), tipo)
 
+    # Elige la imagen que acompaña una publicación de la comunidad
     def seleccionar_imagen_comunidad(self):
         ruta, vista, error = self._elegir_archivo_imagen()
         if error:
@@ -528,10 +531,12 @@ class API:
         self._imagen_comunidad = ruta
         return {"exito": True, "nombre": os.path.basename(ruta), "vista": vista}
 
+    # Olvida la imagen elegida para la publicación
     def descartar_imagen_comunidad(self):
         self._imagen_comunidad = ""
         return {"exito": True}
 
+    # Publica en la comunidad del juego, con la imagen si hay
     def crear_publicacion_juego(self, identificativo, titulo_juego, texto):
         imagen = None
         if self._imagen_comunidad:
@@ -559,18 +564,22 @@ class API:
         aviso = f"Solo entran {self.cloud.MAX_IMAGENES_GUIA} imágenes por guía." if len(elegidas) > lugar else ""
         return {"exito": True, "vistas": [v for _, v in self._imagenes_guia], "aviso": aviso}
 
+    # Saca una imagen de la guía que se está escribiendo
     def quitar_imagen_guia(self, indice):
         if 0 <= int(indice) < len(self._imagenes_guia):
             del self._imagenes_guia[int(indice)]
         return {"exito": True, "vistas": [v for _, v in self._imagenes_guia]}
 
+    # Olvida todas las imágenes de la guía
     def descartar_imagenes_guia(self):
         self._imagenes_guia = []
         return {"exito": True}
 
+    # Cambia el título o el texto de una guía propia
     def editar_guia(self, pub_id, titulo, texto):
         return self.cloud.editar_guia(pub_id, titulo, texto)
 
+    # Publica una guía nueva con sus imágenes
     def crear_guia(self, identificativo, titulo_juego, titulo, texto):
         problema = self.cloud.validar_guia(titulo, texto, len(self._imagenes_guia))
         if problema:
@@ -816,9 +825,11 @@ class API:
                     j["portada"] = url
         return {"exito": True, "gratis": f_gratis.result(), "itch": f_itch.result(), "amigos": amigos}
 
+    # Juegos del catálogo de una consola, con búsqueda, género y página
     def catalogo_listar(self, identificativo, texto="", genero="", pagina=1):
         return catalogo.listar(identificativo, db_local.obtener_nombre_consola(identificativo), texto, genero, pagina)
 
+    # Juegos gratis de Homebrew Hub e itch.io para una plataforma
     def catalogo_gratis(self, plataforma, pagina=1):
         return catalogo.gratis(plataforma, pagina)
 
@@ -835,9 +846,11 @@ class API:
         juego["opiniones"] = self.cloud.obtener_opiniones(identificativo, juego["titulo"])
         return res
 
+    # Número interno de la consola a partir de su identificativo
     def _consola_id(self, identificativo):
         return next((c["id"] for c in self.db.obtener_consolas() if c["identificativo"] == identificativo), None)
 
+    # Logros de RetroAchievements de un juego del catálogo
     def catalogo_logros(self, identificativo, titulo):
         return ra_client.obtener_logros(identificativo, self._consola_id(identificativo), titulo)
 
@@ -879,6 +892,7 @@ class API:
             self._hilo_latido.start()
         return {"exito": True, "estado": self._estado_elegido}
 
+    # Hilo que avisa cada minuto que seguís conectado
     def _latir(self):
         while True:
             if self.cloud.usuario_actual:
@@ -904,15 +918,18 @@ class API:
             self.cloud.latido_conexion(publicado)
         return {"exito": True, "estado": publicado}
 
+    # Preferencias de pantalla guardadas (pestañas, orden, etc.)
     def obtener_recuerdos(self):
         return {clave: db_local.obtener_config_usuario("recuerdo_" + clave) for clave in self.RECUERDOS}
 
+    # Guarda una preferencia de pantalla, solo si es de las permitidas
     def recordar(self, clave, valor):
         permitidos = self.RECUERDOS.get(clave, ())
         valor = str(valor)[:20]
         if clave in self.RECUERDOS and (permitidos is None or valor in permitidos):
             db_local.guardar_config_usuario("recuerdo_" + clave, valor)
 
+    # Opiniones de un juego del catálogo
     def catalogo_opiniones(self, identificativo, titulo):
         return self.cloud.obtener_opiniones(identificativo, titulo)
 
@@ -937,6 +954,7 @@ class API:
             return {"exito": False, "error": "No se eligió ningún archivo."}
         return {"exito": True, "id": db_local.asignar_archivo(game_id, elegido[0])}
 
+    # Saca un juego de la biblioteca (no borra el archivo)
     def quitar_de_biblioteca(self, game_id):
         juego = db_local.obtener_juego_detalle(game_id)
         if not juego:
@@ -944,6 +962,7 @@ class API:
         db_local.quitar_de_coleccion(juego["consola_id"], juego["titulo"])
         return {"exito": True}
 
+    # Busca si un juego del catálogo ya está en la biblioteca
     def _id_en_biblioteca(self, identificativo, clave, titulo):
         consola = next((c["id"] for c in self.db.obtener_consolas() if c["identificativo"] == identificativo), None)
         if consola is None:
@@ -1010,6 +1029,7 @@ class API:
             threading.Thread(target=self._actualizar_puntos_ra, daemon=True).start()
         return res
 
+    # Sube a la nube los puntos de RetroAchievements
     def _actualizar_puntos_ra(self):
         try:
             self.cloud.guardar_puntos_ra(ra_client.puntos_totales())
@@ -1030,6 +1050,7 @@ class API:
     def llamada_abrir(self, llamada_id, de, sellada):
         return self._llaves.abrir_senal(llamada_id, de, sellada)
 
+    # Datos para conectarse al canal en vivo de llamadas
     def obtener_config_llamadas(self):
         return self._llamadas.config_realtime()
 
@@ -1082,21 +1103,27 @@ class API:
     def obtener_grupos(self):
         return self.cloud.grupos.listar()
 
+    # Crea un grupo con los amigos elegidos
     def crear_grupo(self, nombre, amigo_ids):
         return self.cloud.grupos.crear(nombre, amigo_ids)
 
+    # Miembros de un grupo con su foto y nombre
     def obtener_miembros_grupo(self, chat_id):
         return self.cloud.grupos.miembros_con_perfil(chat_id)
 
+    # Invita amigos a un grupo
     def invitar_a_grupo(self, chat_id, amigo_ids):
         return self.cloud.grupos.invitar(chat_id, amigo_ids)
 
+    # Acepta o rechaza la invitación a un grupo
     def responder_invitacion_grupo(self, grupo_id, aceptar):
         return self.cloud.grupos.responder(grupo_id, aceptar)
 
+    # Saca a alguien del grupo (solo el creador)
     def quitar_de_grupo(self, chat_id, usuario_id):
         return self.cloud.grupos.quitar(chat_id, usuario_id)
 
+    # Sale del grupo
     def salir_de_grupo(self, chat_id):
         return self.cloud.grupos.salir(chat_id)
 
@@ -1127,8 +1154,10 @@ def _medir_llamadas():
     """Modo medición: cada función que la página llama a Python escribe cuánto tardó (si pasa de 50 ms)."""
     import functools
 
+    # Envuelve una función de la API para medir cuánto tarda (RETRO_TIEMPOS=1)
     def envolver(nombre, funcion):
         @functools.wraps(funcion)
+        # Corre la función y anota su tiempo
         def medida(*args, **kwargs):
             inicio = time.monotonic()
             try:

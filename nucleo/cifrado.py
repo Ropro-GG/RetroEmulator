@@ -78,6 +78,7 @@ ILEGIBLE_DANADO = "🔒 No se puede leer este mensaje: llegó dañado o alterado
 ILEGIBLES = (ILEGIBLE_OTRA_FRASE, ILEGIBLE_SIN_FRASE, ILEGIBLE_DANADO)
 
 
+# Bytes a texto base64
 def _b64(datos):
     return Base64Encoder.encode(datos).decode()
 
@@ -198,16 +199,19 @@ class Llaves:
     def _nombre(self):
         return f"llave_{self.cloud._yo()}"
 
+    # Tu llave guardada en este equipo, o None
     def _local(self):
         try:
             return bytes.fromhex(session_store.cargar(self._nombre())["entropia"])
         except (TypeError, KeyError, ValueError):
             return None
 
+    # Guarda tu llave en el llavero del equipo
     def _guardar(self, entropia):
         self._privada = None
         return session_store.guardar(self._nombre(), {"entropia": entropia.hex()})
 
+    # Tu llave pública tal como está publicada en la nube
     def _en_servidor(self):
         res = self.cloud.client.table("profiles").select("llave_publica").eq("id", self.cloud._yo()).execute()
         return res.data[0]["llave_publica"] if res.data else None
@@ -272,12 +276,14 @@ class Llaves:
             return {"exito": False, "error": "No se pudo guardar la llave en este equipo. Reiniciá la app y escribí tu frase."}
         return {"exito": True}
 
+    # Tu llave privada, recalculada si cambiaste de cuenta
     def _privada_actual(self):
         if not self._privada or self._privada[0] != self.cloud._yo():
             local = self._local()
             self._privada = (self.cloud._yo(), privada_de(local) if local else None)
         return self._privada[1]
 
+    # La llave pública que publicó un amigo
     def _publicada(self, amigo):
         res = self.cloud.client.table("profiles").select("llave_publica").eq("id", amigo).execute()
         return res.data[0]["llave_publica"] if res.data else None
@@ -321,6 +327,7 @@ class Llaves:
         except Exception as e:
             return {"exito": False, "error": self.cloud._error_social(e)}
 
+    # Código para comparar con un amigo y confirmar que nadie se metió en medio
     def _codigo(self, amigo, publica):
         privada = self._privada_actual()
         return codigo_seguridad(self.cloud._yo(), _b64(bytes(privada.public_key)), amigo, publica) if privada else None
@@ -375,6 +382,7 @@ class Llaves:
             conocidas[amigo] = publicada
         return conocidas[amigo]
 
+    # Llave para cifrar una llamada con un amigo
     def _caja_de_llamada(self, llamada, amigo):
         privada = self._privada_actual()
         if not privada:
@@ -419,6 +427,7 @@ class Llaves:
             raise SinLlave("Para guardar stickers, primero activá tu frase de recuperación.", propia=True)
         return blake2b(bytes(privada), digest_size=SecretBox.KEY_SIZE, person=b"retroemu-sticker", encoder=RawEncoder)
 
+    # Cifra datos que solo vos podés abrir
     def cifrar_propio(self, datos):
         return bytes(SecretBox(self._llave_propia()).encrypt(datos))
 
@@ -522,6 +531,7 @@ class Llaves:
                 "Quien tenga estas palabras puede leer tus chats. No se las des a nadie.\n\n"
                 + "\n".join(lineas) + "\n")
 
+    # Borra de la memoria la frase que se mostró en pantalla
     def olvidar_en_pantalla(self):
         self.pendiente = self.visible = None
 

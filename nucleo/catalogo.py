@@ -44,6 +44,7 @@ _respuestas = {}      # pedido -> (momento, respuesta)
 _pausa_hasta = {}     # sitio -> momento en que se le puede volver a pedir
 
 
+# True si el sitio es itch.io o una página de él
 def es_enlace_de_itch(host):
     return host == "itch.io" or (host or "").endswith(".itch.io")
 
@@ -69,6 +70,7 @@ def leer_dat_completo(texto):
     return datos
 
 
+# Datos completos (con géneros) de PS1/PS2, guardados en caché
 def _datos_completos(sistema):
     ruta = os.path.join(boxart.CARPETA_CACHE, "datos_" + boxart._archivo_seguro(sistema) + "_completo.json")
     if os.path.isfile(ruta) and time.time() - os.path.getmtime(ruta) < TTL_DATOS:
@@ -146,6 +148,7 @@ def _lista(identificativo, nombre_consola):
     return None, None
 
 
+# Clave para comparar géneros sin importar mayúsculas ni signos
 def _clave_genero(genero):
     return re.sub(r"\W", "", genero.casefold())   # "Beat 'em up" y "Beat'em Up" son el mismo
 
@@ -181,6 +184,7 @@ def traducir_generos(texto):
     return ", ".join(dict.fromkeys(_GENEROS_ES.get(_clave_genero(g), g) for g in generos_de(texto)))
 
 
+# Una página de juegos de la consola, filtrada por texto y género
 def listar(identificativo, nombre_consola, texto="", genero="", pagina=1):
     _, juegos = _lista(identificativo, nombre_consola)
     if juegos is None:
@@ -234,6 +238,7 @@ def resumen_valido(resumen, palabra, idioma):
     return {"texto": extracto, "enlace": enlace, "idioma": idioma}
 
 
+# Busca en Wikipedia (español y después inglés) la descripción del juego
 def _buscar_descripcion(titulo, clave):
     for idioma, palabra, consulta in (("es", "videojuego", "videojuego"), ("en", "video game", "video game")):
         base = f"https://{idioma}.wikipedia.org"
@@ -248,6 +253,7 @@ def _buscar_descripcion(titulo, clave):
     return None
 
 
+# Descarga una dirección y devuelve los bytes, o None si falla
 def _pedir(url):
     pedido = urllib.request.Request(url, headers={"User-Agent": _AGENTE})
     try:
@@ -259,6 +265,7 @@ def _pedir(url):
         raise
 
 
+# Descripción del juego, pedida una sola vez y recordada
 def _descripcion(titulo, clave):
     if clave not in _descripciones:
         try:
@@ -269,6 +276,7 @@ def _descripcion(titulo, clave):
     return _descripciones[clave]
 
 
+# Ficha completa de un juego: portada, datos y descripción
 def ficha(identificativo, nombre_consola, titulo):
     sistema, juegos = _lista(identificativo, nombre_consola)
     if juegos is None:
@@ -307,6 +315,7 @@ class SitioOcupado(Exception):
     """El sitio pidió esperar (HTTP 429) y todavía no hay una respuesta guardada para mostrar."""
 
 
+# Segundos a esperar cuando el sitio pide pausa (entre 1 minuto y 1 hora)
 def _espera(retry_after):
     try:
         return min(3600, max(60, int(retry_after)))
@@ -338,6 +347,7 @@ def _con_cache(sitio, pedido, pedir):
     return respuesta
 
 
+# Juegos gratis de Homebrew Hub para una plataforma y página
 def _pedir_gratis(plataforma, pagina=1):
     parametros = urllib.parse.urlencode({"typetag": "game", "platform": plataforma, "page": int(pagina)})
     datos = _con_cache("Homebrew Hub", ("hh", plataforma, int(pagina)),
@@ -364,6 +374,7 @@ def leer_itch(datos):
     return juegos
 
 
+# Juegos gratis de itch.io para una plataforma y página
 def _pedir_itch(plataforma, pagina=1):
     url = f"{URL_ITCH}{ETIQUETAS_ITCH[plataforma]}.xml?page={int(pagina)}"
     return _con_cache("itch.io", ("itch", plataforma, int(pagina)), lambda: leer_itch(_pedir(url) or b"<rss/>"))
@@ -388,6 +399,7 @@ def gratis(plataforma, pagina=1):
 
 def gratis_recientes(limite=12):
     """Los últimos agregados de todas las consolas, para la portada. Usa las mismas respuestas guardadas que las listas."""
+    # Primera lista de Homebrew Hub, vacía si el sitio pide esperar
     def de(plataforma):
         try:
             return _pedir_gratis(plataforma)[0]

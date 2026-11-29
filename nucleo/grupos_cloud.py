@@ -21,18 +21,22 @@ _ERRORES = {
 }
 
 
+# True si el chat es de un grupo
 def es_chat_de_grupo(chat_id):
     return str(chat_id or "").startswith(PREFIJO)
 
 
+# Saca el prefijo y deja el id del grupo
 def id_de_chat(chat_id):
     return str(chat_id)[len(PREFIJO):]
 
 
 class Grupos:
+    # Guarda el cliente de la nube para usar su sesión
     def __init__(self, cloud):
         self.cloud = cloud
 
+    # Traduce un error de Supabase a un texto entendible
     def _error(self, e):
         bajo = str(e).lower()
         print(f"[GRUPOS] Error de Supabase: {e}")
@@ -41,6 +45,7 @@ class Grupos:
                 return texto
         return self.cloud._error_social(e)
 
+    # Acceso corto a una tabla de Supabase
     def _tabla(self, nombre):
         return self.cloud.client.table(nombre)
 
@@ -54,14 +59,17 @@ class Grupos:
         except Exception as e:
             return {"exito": False, "error": self._error(e)}
 
+    # Tus filas de membresía: grupo, estado y hasta dónde leíste
     def _mis_filas(self):
         return self._tabla("grupo_miembros").select("grupo_id, estado, leido_hasta") \
             .eq("usuario_id", self.cloud._yo()).execute().data or []
 
+    # Usuarios que son miembros de un grupo
     def _miembros(self, grupo):
         filas = self._tabla("grupo_miembros").select("usuario_id").eq("grupo_id", grupo).eq("estado", "miembro").execute().data
         return [f["usuario_id"] for f in filas or []]
 
+    # Nombre y creador de cada grupo
     def _nombres(self, grupos):
         filas = self._tabla("grupos").select("id, nombre, creador_id").in_("id", list(grupos)).execute().data or [] if grupos else []
         return {f["id"]: f for f in filas}
@@ -108,19 +116,24 @@ class Grupos:
         except Exception as e:
             return {"exito": False, "error": self._error(e)}
 
+    # Crea un grupo y devuelve su chat
     def crear(self, nombre, amigo_ids):
         res = self._rpc("crear_grupo", p_nombre=(nombre or "").strip(), p_usuarios=list(amigo_ids or []))
         return {"exito": True, "chat_id": PREFIJO + res["dato"]} if res.get("exito") else res
 
+    # Invita amigos al grupo
     def invitar(self, chat_id, amigo_ids):
         return self._rpc("invitar_a_grupo", p_grupo=id_de_chat(chat_id), p_usuarios=list(amigo_ids or []))
 
+    # Acepta o rechaza una invitación
     def responder(self, grupo_id, aceptar):
         return self._rpc("responder_invitacion_grupo", p_grupo=grupo_id, p_aceptar=bool(aceptar))
 
+    # Saca a alguien del grupo
     def quitar(self, chat_id, usuario_id):
         return self._rpc("quitar_de_grupo", p_grupo=id_de_chat(chat_id), p_usuario=usuario_id)
 
+    # Sale del grupo
     def salir(self, chat_id):
         return self._rpc("salir_de_grupo", p_grupo=id_de_chat(chat_id))
 
@@ -153,6 +166,7 @@ class Grupos:
         """Un renglón por grupo, con el mismo formato que los chats con amigos."""
         filas = [f for f in self._mis_filas() if f["estado"] == "miembro"]
         datos = self._nombres({f["grupo_id"] for f in filas})
+        # Arma la fila del grupo con su último mensaje
         def renglon(f):
             d = datos[f["grupo_id"]]
             ultimo = self._tabla("mensajes_grupo").select(_COLUMNAS).eq("grupo_id", d["id"]).order("id", desc=True).limit(1).execute().data
@@ -167,11 +181,13 @@ class Grupos:
         salida.sort(key=lambda c: (c["ultimo"] is None, -(c["ultimo"]["id"] if c["ultimo"] else 0), c["username"].lower()))
         return salida
 
+    # Resumen corto de un mensaje del grupo
     def _resumen(self, fila):
         abierto = self.cloud.llaves.abrir_grupo(fila)
         return {"id": fila["id"], "mio": fila["de"] == self.cloud._yo(), "texto": self.cloud._resumen_mensaje(abierto),
                 "creado_en": fila.get("creado_en")}
 
+    # Mensajes listos para la pantalla, con foto y nombre de quien escribió
     def _para_ui(self, filas):
         perfiles = self.cloud._perfiles_por_id({f["de"] for f in filas if f.get("de")})
         salida = []
@@ -183,10 +199,12 @@ class Grupos:
                            "creado_en": f.get("creado_en"), "en_grupo": True})
         return salida
 
+    # Marca leídos los mensajes hasta el último mostrado
     def _marcar_leido(self, grupo, filas):
         if filas:
             self.cloud.client.rpc("marcar_grupo_leido", {"p_grupo": grupo, "p_hasta": max(f["id"] for f in filas)}).execute()
 
+    # Mensajes del grupo, de los más nuevos hacia atrás
     def mensajes(self, chat_id, antes_id, limite):
         grupo = id_de_chat(chat_id)
         try:
@@ -200,6 +218,7 @@ class Grupos:
         except Exception as e:
             return {"exito": False, "error": self._error(e)}
 
+    # Mensajes nuevos desde el último que ya se tiene
     def sincronizar(self, chat_id, ultimo_id):
         grupo = id_de_chat(chat_id)
         try:
@@ -210,6 +229,7 @@ class Grupos:
         except Exception as e:
             return {"exito": False, "error": self._error(e)}
 
+    # Envía un mensaje cifrado a todos los miembros
     def insertar(self, chat_id, tipo, contenido, adjunto=None, llave=None):
         grupo = id_de_chat(chat_id)
         try:

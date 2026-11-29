@@ -163,6 +163,7 @@ function pintarBanner(el, banner) {
 const COLORES_BANNER = ['#45A29E', '#66FCF1', '#1F6FEB', '#8957E5', '#DB2777', '#E5534B', '#F0883E', '#D4A72C', '#2DA44E'];
 
 
+// Guarda el banner (color o imagen) y muestra el resultado
 async function aplicarBanner(promesa) {
     const msg = document.getElementById('banner-msg');
     msg.textContent = 'Guardando…';
@@ -176,7 +177,9 @@ async function aplicarBanner(promesa) {
     mensajeOk(msg, 'Banner guardado');
 }
 
+// Banner de un color
 const guardarBannerColor = color => aplicarBanner(window.pywebview.api.guardar_banner_color(color));
+// Banner con una imagen propia
 const subirBannerImagen = () => aplicarBanner(window.pywebview.api.elegir_banner_imagen());
 
 // Cierra tu perfil.
@@ -231,6 +234,7 @@ function actualizarVistaPerfil() {
     pintarBanner(document.getElementById('vista-fondo'), p.banner);
 }
 
+// Cambia tu nombre de usuario desde Parámetros → Perfil
 async function guardarNombrePerfil() {
     const msg = document.getElementById('perfil-config-msg');
     const nuevo = document.getElementById('perfil-nombre').value.trim();
@@ -422,6 +426,7 @@ function formatearTiempo(segundos) {
 // La base guarda la fecha en UTC sin zona: "2026-11-11 22:10:05".
 const fechaLocal = texto => texto ? formatearFecha(texto.replace(' ', 'T') + 'Z') : '';
 
+// Ordena la biblioteca según el selector (nombre, recientes o tiempo)
 function ordenarJuegos(juegos) {
     const orden = document.getElementById('biblio-orden').value;
     if (orden === 'recientes') return [...juegos].sort((a, b) => (b.ultima_vez || '').localeCompare(a.ultima_vez || ''));
@@ -460,6 +465,7 @@ function pintarRecientes(juegos) {
     });
 }
 
+// Dibuja las tarjetas de la biblioteca
 function renderizarJuegos(juegos) {
     const grid = document.getElementById('game-grid');
     observadorPortadas.disconnect();   // las tarjetas anteriores ya no se muestran
@@ -574,6 +580,7 @@ async function seguirEscaneo() {
 // Modo medición (RETRO_TIEMPOS=1): sin él, Python no escribe nada.
 const marcarArranque = etapa => window.pywebview.api.marcar_arranque(etapa).catch(() => {});
 
+// Al abrir la app, entra solo si quedó la sesión recordada
 async function intentarRestaurarSesion() {
     marcarArranque('ventana lista');
     try {
@@ -1922,6 +1929,7 @@ function pintarInsignias(solicitudes, mensajes) {
 
 // Pide esos contadores al servidor. Si subieron, suena (salvo en "No molestar" o "Desconectado").
 let insigniasPrimeraVez = true;
+// Actualiza los números rojos de mensajes y solicitudes
 async function actualizarInsignias() {
     try {
         const r = await window.pywebview.api.obtener_resumen_social();
@@ -2880,6 +2888,7 @@ async function abrirCodigoSeguridad() {
     document.getElementById('seguridad-modal').style.display = 'flex';
 }
 
+// Cierra la ventana del código de seguridad
 function cerrarCodigoSeguridad() {
     document.getElementById('seguridad-modal').style.display = 'none';
 }
@@ -4704,7 +4713,9 @@ function tarjetaTienda(titulo, detalle, portada, accion) {
 const EMPRESA_CONSOLA = { '3do': 'Panasonic', apf1000: 'APF', colecovision: 'Coleco', fds: 'Nintendo', intellivision: 'Mattel',
     snes: 'Nintendo', pcengine: 'NEC', vectrex: 'GCE' };
 const EMPRESAS_PRIMERO = ['Nintendo', 'Sega', 'Sony', 'Microsoft', 'NEC', 'SNK', 'Atari', 'Bandai'];
+// Empresa de la consola (Nintendo, Sega, Sony...)
 const empresaDeConsola = c => EMPRESA_CONSOLA[c.identificativo] || c.nombre.split(' ')[0];
+// Posición de la empresa en la lista; las conocidas van primero
 const ordenEmpresa = e => (EMPRESAS_PRIMERO.indexOf(e) + 1) || EMPRESAS_PRIMERO.length + 1;
 
 // Entra al catálogo; la primera vez arma las secciones y la portada.
@@ -4970,6 +4981,7 @@ async function cargarListaCatalogo(reiniciar) {
 // Igual que generos_de en catalogo.py: "Board /Card, Shogi" son tres géneros.
 const generosDe = texto => (texto || '').split(/[,/]/).map(g => g.trim()).filter(Boolean);
 
+// Nombre visible de la plataforma de un juego gratis
 function plataformaGratis(j) {
     return j.plataforma === 'itch' ? 'itch.io' : (CATALOGO_PLATAFORMAS_GRATIS[j.plataforma] || j.plataforma);
 }
@@ -5032,12 +5044,14 @@ function armarFicha(titulo, portada, corta, datos, etiquetas, botones, imagenes)
     return { principal, columna, tabla, galeria };
 }
 
+// Fila de dato de la ficha: etiqueta y valor
 function datoFicha(etiqueta, valor) {
     const fila = nodo('div', 'steam-dato');
     fila.append(nodo('span', '', etiqueta), nodo('strong', '', valor));
     return fila;
 }
 
+// Tarjeta con título dentro de la ficha
 function tarjetaFicha(destino, titulo) {
     const tarjeta = nodo('div', 'detail-card');
     tarjeta.appendChild(nodo('h3', '', titulo));
@@ -5267,6 +5281,7 @@ function mostrarLogro(l) {
     return true;
 }
 
+// Muestra un aviso de logro de prueba
 async function probarAvisoLogro(sobreElJuego = false) {
     try {
         const logro = await window.pywebview.api.probar_aviso_logro(sobreElJuego);
@@ -5284,11 +5299,13 @@ let comunidadVolverA = 'biblioteca';
 let comunidadToken = 0;
 const comunidadUltimo = { post: null, guia: null };
 
+// Abre la comunidad del juego que se está viendo
 async function abrirComunidadDesdeDetalle() {
     const j = juegoDetalleActual;
     if (j) abrirComunidad({ identificativo: j.identificativo, titulo: j.titulo, consola: j.consola });
 }
 
+// Abre la comunidad de un juego y recuerda desde dónde se entró
 function abrirComunidad(j) {
     comunidadVolverA = vistaActual === 'comunidad' ? comunidadVolverA : vistaActual;
     comunidadJuego = j;
@@ -5320,10 +5337,12 @@ function abrirComunidad(j) {
     cargarResumenComunidad();
 }
 
+// Vuelve a la pantalla anterior a la comunidad
 function cerrarComunidad() {
     mostrarVista(comunidadVolverA || 'biblioteca', false);
 }
 
+// Cambia de pestaña en la comunidad
 function pestanaComunidad(tab) {
     document.querySelectorAll('.comunidad-pestana').forEach(b => {
         b.classList.toggle('activa', b.dataset.tab === tab);
@@ -5336,6 +5355,7 @@ function pestanaComunidad(tab) {
     if (tab === 'guias') { volverAGuias(); cargarComunidad('guia', true); }
 }
 
+// Carga los números y jugadores de la comunidad
 async function cargarResumenComunidad() {
     const j = comunidadJuego;
     let r;
@@ -5380,6 +5400,7 @@ async function cargarComunidad(tipo, reiniciar) {
     mas.style.display = res.hay_mas ? '' : 'none';
 }
 
+// Elige una imagen para la publicación
 async function elegirImagenComunidad() {
     let r;
     try { r = await window.pywebview.api.seleccionar_imagen_comunidad(); } catch (e) { r = null; }
@@ -5398,6 +5419,7 @@ async function elegirImagenComunidad() {
     adjunto.style.display = '';
 }
 
+// Quita la imagen elegida
 function quitarImagenComunidad() {
     const adjunto = document.getElementById('comunidad-adjunto');
     adjunto.innerHTML = '';
@@ -5405,6 +5427,7 @@ function quitarImagenComunidad() {
     window.pywebview.api.descartar_imagen_comunidad().catch(() => {});
 }
 
+// Publica el texto (y la imagen) en la comunidad
 async function publicarEnComunidad() {
     const j = comunidadJuego;
     const caja = document.getElementById('comunidad-texto');
@@ -5472,6 +5495,7 @@ function abrirGuia(p) {
     document.getElementById('view-comunidad').scrollTop = 0;
 }
 
+// Sale del lector y vuelve a la lista de guías
 function volverAGuias() {
     document.getElementById('guia-lector').style.display = 'none';
     document.getElementById('guias-inicio').style.display = '';
@@ -5530,6 +5554,7 @@ function abrirFormularioGuia(guia = null) {
     document.getElementById('guia-titulo').focus();
 }
 
+// Cierra el formulario de guía sin publicar
 function cerrarFormularioGuia() {
     if (guiaEditando) {   // al cancelar una edición se vuelve a leer la guía
         const guia = guiaEditando;
@@ -5546,6 +5571,7 @@ function cerrarFormularioGuia() {
     window.pywebview.api.descartar_imagenes_guia().catch(() => {});
 }
 
+// Dibuja las miniaturas de las imágenes de la guía
 function pintarImagenesGuia(vistas) {
     const cont = document.getElementById('guia-imagenes');
     cont.innerHTML = '';
@@ -5565,6 +5591,7 @@ function pintarImagenesGuia(vistas) {
     });
 }
 
+// Agrega imágenes a la guía
 async function elegirImagenesGuia() {
     let r;
     try { r = await window.pywebview.api.elegir_imagenes_guia(); } catch (e) { r = null; }
@@ -5574,6 +5601,7 @@ async function elegirImagenesGuia() {
     pintarImagenesGuia(r.vistas);
 }
 
+// Publica la guía, o guarda los cambios si se estaba editando
 async function publicarGuia() {
     const j = comunidadJuego;
     const msg = document.getElementById('guia-msg');
@@ -5618,14 +5646,17 @@ let ausenteAutomatico = false;
         if (ausenteAutomatico) revisarInactividad();   // volviste: de nuevo "En línea" sin esperar
     }, { passive: true }));
 
+// Solo suena si estás En línea o Ausente
 const puedeSonar = () => estadoActual === 'en_linea' || estadoActual === 'ausente';
 
+// Puntito de color del estado de conexión
 function puntoEstado(estado) {
     const punto = nodo('span', 'punto-estado estado-' + estado);
     punto.setAttribute('aria-hidden', 'true');
     return punto;
 }
 
+// Muestra tu estado en la barra de arriba
 function aplicarEstado(estado) {
     estadoActual = ESTADOS[estado] ? estado : 'en_linea';
     const texto = ESTADOS[estadoActual].texto;
@@ -5634,6 +5665,7 @@ function aplicarEstado(estado) {
     document.getElementById('header-estado').className = 'punto-estado estado-' + estadoActual;
 }
 
+// Carga tu estado guardado y empieza a vigilar la inactividad
 async function iniciarEstado() {
     detenerLatido();
     let r = null;
@@ -5644,6 +5676,7 @@ async function iniciarEstado() {
     latidoTimer = setInterval(revisarInactividad, 30000);
 }
 
+// Pasa a Ausente tras 10 minutos sin tocar la app, y vuelve al moverte
 async function revisarInactividad() {
     const inactivo = Date.now() - ultimaActividad > MINUTOS_INACTIVO * 60000;
     if (inactivo === ausenteAutomatico) return;
@@ -5661,6 +5694,7 @@ async function revisarInactividad() {
 // El aviso de cada minuto ("sigo conectado") no cambia nada: solo se actualiza si el estado es otro.
 const estadosConocidos = {};
 let cambioConexionTimer = null;
+// Llega en vivo el cambio de estado de un amigo
 function alCambioConexion(fila) {
     if (fila && fila.user_id) {
         const estado = fila.visto_en ? fila.estado : 'desconectado';
@@ -5675,11 +5709,13 @@ function alCambioConexion(fila) {
     }, 400);
 }
 
+// Deja de revisar la inactividad
 function detenerLatido() {
     if (latidoTimer) clearInterval(latidoTimer);
     latidoTimer = null;
 }
 
+// Abre la ventana para elegir tu estado
 function abrirSelectorEstado() {
     const cont = document.getElementById('estado-opciones');
     cont.replaceChildren(...Object.entries(ESTADOS).map(([clave, e]) => {
@@ -5694,10 +5730,12 @@ function abrirSelectorEstado() {
     document.getElementById('estado-modal').style.display = 'flex';
 }
 
+// Cierra la ventana de estados
 function cerrarSelectorEstado() {
     document.getElementById('estado-modal').style.display = 'none';
 }
 
+// Guarda el estado elegido y avisa a tus amigos
 async function elegirEstado(estado) {
     let r;
     try { r = await window.pywebview.api.latido_conexion(estado); } catch (e) { r = null; }
@@ -5710,6 +5748,7 @@ async function elegirEstado(estado) {
 
 // Sonido corto para mensajes y solicitudes nuevas, generado por código como el timbre de llamada.
 let sonidoCtx = null;
+// Sonido corto de aviso para mensajes y solicitudes
 function sonarNotificacion() {
     if (!puedeSonar()) return;
     try {

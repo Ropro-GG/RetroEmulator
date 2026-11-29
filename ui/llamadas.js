@@ -864,6 +864,7 @@ async function llAlternarPantalla() {
     llPublicarVideo(a);
 }
 
+// Deja de compartir pantalla y vuelve a mandar la cámara si estaba prendida
 function llDetenerPantalla(a) {
     const pista = a.pantallaTrack;
     a.pantallaTrack = null;
