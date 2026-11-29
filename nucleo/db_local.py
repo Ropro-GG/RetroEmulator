@@ -25,9 +25,18 @@ def usuario_id():
         return _usuario_id
 
 
+class _Conexion(sqlite3.Connection):
+    # Al salir del "with", sqlite3 solo guarda; esto además cierra el archivo (Windows no deja borrar uno abierto)
+    def __exit__(self, *error):
+        try:
+            return super().__exit__(*error)
+        finally:
+            self.close()
+
+
 def obtener_conexion():
     """Crea y retorna una conexión a la base de datos local SQLite."""
-    conexion = sqlite3.connect(DB_NAME)
+    conexion = sqlite3.connect(DB_NAME, factory=_Conexion)
     conexion.execute("PRAGMA foreign_keys = ON;")
     return conexion
 

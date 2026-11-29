@@ -193,7 +193,8 @@ class ElegirVariante(unittest.TestCase):
         db_local.actualizar_rutas_consola(self.consola, ruta_emulador=sys.executable)
         db_local.registrar_juego(self.consola, "Juego", self.rom_a)
         db_local.registrar_juego(self.consola, "Juego", self.rom_b)
-        self.ids = [f[0] for f in db_local.obtener_conexion().execute("SELECT id FROM juegos ORDER BY id")]
+        with db_local.obtener_conexion() as conn:
+            self.ids = [f[0] for f in conn.execute("SELECT id FROM juegos ORDER BY id")]
         # El "emulador" no debe abrir nada de verdad
         self.popen = launcher.subprocess.Popen
         self.lanzados = []
