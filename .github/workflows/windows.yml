@@ -28,11 +28,11 @@ jobs:
         continue-on-error: true
         run: python -W ignore -m unittest discover -s tests
 
-      # Carpeta con RetroEmulator.exe; ui/ va adentro y mnemonic necesita sus listas de palabras
+      # Carpeta con RetroEmulator.exe (con el icono del mando); ui/ va adentro y mnemonic necesita sus listas de palabras
       - name: Armar el .exe
         run: >
           pyinstaller gui_app.py --name RetroEmulator --windowed --noconfirm
-          --add-data "ui;ui" --collect-data mnemonic --collect-submodules keyring
+          --add-data "ui;ui" --icon ui/icono.ico --collect-data mnemonic --collect-submodules keyring
 
       # .env con la dirección y la clave pública de Supabase; la de KLIPY la agrega cada uno
       - name: Crear .env

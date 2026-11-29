@@ -1200,7 +1200,9 @@ def main():
         _medir_llamadas()
         print(f"[ARRANQUE] {time.monotonic() - _INICIO:6.2f} s  librerías cargadas")
     api = API()
-    html_path = os.path.join(sys._MEIPASS if congelado else raiz, 'ui', 'index.html')
+    carpeta_ui = os.path.join(sys._MEIPASS if congelado else raiz, 'ui')
+    html_path = os.path.join(carpeta_ui, 'index.html')
+    icono = os.path.join(carpeta_ui, 'icono.ico' if sys.platform == 'win32' else 'icono.png')   # mando de la barra de título
 
     window = webview.create_window(
         title='RetroEmulator',
@@ -1214,7 +1216,7 @@ def main():
     window.events.shown += lambda: _barra_del_color_de_la_app(window)
     # RETRO_DEBUG=1 abre las herramientas de desarrollo (en Qt abre una ventana extra)
     try:
-        webview.start(debug=os.environ.get("RETRO_DEBUG") == "1", gui=_elegir_motor(), http_server=True)
+        webview.start(debug=os.environ.get("RETRO_DEBUG") == "1", gui=_elegir_motor(), http_server=True, icon=icono)
     finally:   # también al cerrar con Ctrl+C en la terminal
         api._llamadas.salir_activa()  # ni una llamada abierta
         api.cloud.limpiar_jugando()   # ni un "jugando ahora" publicado
