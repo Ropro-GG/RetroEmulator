@@ -43,6 +43,13 @@ jobs:
         run: |
           printf 'SUPABASE_URL=%s\nSUPABASE_KEY=%s\n# Para los GIFs del chat, agrega tu clave:\nKLIPY_API_KEY=\n' "$SUPABASE_URL" "$SUPABASE_KEY" > dist/RetroEmulator/.env
 
+      # Windows marca como "bajado de internet" cada archivo del .zip y .NET se niega a cargar esas DLL;
+      # esta configuración le permite cargar las del propio programa
+      - name: Permitir las DLL del programa
+        shell: bash
+        run: |
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<configuration>\n  <runtime>\n    <loadFromRemoteSources enabled="true"/>\n  </runtime>\n</configuration>\n' > dist/RetroEmulator/RetroEmulator.exe.config
+
       - name: Comprimir
         run: Compress-Archive -Path dist/RetroEmulator -DestinationPath RetroEmulator-windows.zip
 
