@@ -97,6 +97,12 @@ class Grupos:
                         "soy_creador": d.get("creador_id") == self.cloud._yo(),
                         "creador": (perfiles.get(d.get("creador_id")) or {}).get("username") or "Alguien",
                     })
+            # Mensajes sin leer de cada grupo, todos a la vez
+            leido_hasta = {f["grupo_id"]: f["leido_hasta"] for f in filas if f["estado"] == "miembro"}
+            with ThreadPoolExecutor(max_workers=8) as hilos:
+                cuentas = list(hilos.map(lambda g: self._sin_leer(g["id"], leido_hasta.get(g["id"], 0)), salida["miembro"]))
+            for g, n in zip(salida["miembro"], cuentas):
+                g["no_leidos"] = n
             salida["miembro"].sort(key=lambda g: g["nombre"].lower())
             return {"exito": True, "grupos": salida["miembro"], "invitaciones": salida["invitado"]}
         except Exception as e:

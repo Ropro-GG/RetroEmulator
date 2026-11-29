@@ -1371,12 +1371,12 @@ async function cargarSocial() {
         cont.appendChild(mensajeVacio('Todavía no tenés amigos agregados. Buscá a alguien por su nombre de usuario en el cuadro de arriba.'));
     }
     res.amigos.forEach(u => {
-        cont.appendChild(filaUsuario(u, textoActividad(u.en_llamada, u.jugando, u.estado), !!u.jugando || u.en_llamada, [
-            botonIcono('message-circle', 'Enviar mensaje', () => irAlChat(u.user_id)),
+        cont.appendChild(marcarNoLeidos(filaUsuario(u, textoActividad(u.en_llamada, u.jugando, u.estado), !!u.jugando || u.en_llamada, [
+            conNoLeidos(botonIcono('message-circle', 'Enviar mensaje', () => irAlChat(u.user_id)), u.no_leidos),
             botonIcono('phone', 'Llamada de voz', () => llamarAmigo(u.user_id, u.username)),
             botonIcono('video', 'Videollamada', () => llamarAmigo(u.user_id, u.username, true)),
             menuAmigo(u),
-        ]));
+        ]), u.no_leidos));
     });
 
     // Enviadas (solo si hay)
@@ -1927,7 +1927,10 @@ async function actualizarInsignias() {
         const r = await window.pywebview.api.obtener_resumen_social();
         if (!r || !r.exito) return;
         const subio = r.solicitudes > insignias.solicitudes || r.mensajes > insignias.mensajes;
+        const cambio = r.solicitudes !== insignias.solicitudes || r.mensajes !== insignias.mensajes;
         if (subio && !insigniasPrimeraVez) sonarNotificacion();   // al abrir la app no suena por lo que ya estaba
+        // Si estás mirando la lista de amigos, se actualiza para mostrar de quién es el aviso
+        if (cambio && !insigniasPrimeraVez && vistaActual === 'social' && socialSeccion === 'amigos' && !perfilAjenoId) cargarSocial();
         insigniasPrimeraVez = false;
         pintarInsignias(r.solicitudes, r.mensajes);
     } catch (e) { /* sin conexión: se deja como estaba */ }
@@ -4409,13 +4412,29 @@ function pintarGrupos(cont, res) {
     cont.appendChild(titulo);
     if (!res.grupos.length) cont.appendChild(mensajeVacio('Creá un grupo para chatear y llamar a varios amigos a la vez.'));
     res.grupos.forEach(g => {
-        cont.appendChild(filaUsuario({ username: g.nombre }, g.soy_creador ? 'Lo administrás vos' : `Creado por ${g.creador}`, false, [
-            botonIcono('message-circle', 'Abrir el chat del grupo', () => irAlChat(g.chat_id)),
+        cont.appendChild(marcarNoLeidos(filaUsuario({ username: g.nombre }, g.soy_creador ? 'Lo administrás vos' : `Creado por ${g.creador}`, false, [
+            conNoLeidos(botonIcono('message-circle', 'Abrir el chat del grupo', () => irAlChat(g.chat_id)), g.no_leidos),
             botonIcono('phone', 'Llamar al grupo', () => llamarGrupo(g.chat_id, g.nombre)),
             botonIcono('video', 'Videollamada con el grupo', () => llamarGrupo(g.chat_id, g.nombre, true)),
             botonIcono('users', 'Ver miembros', () => abrirMiembrosGrupo(g.chat_id)),
-        ]));
+        ]), g.no_leidos));
     });
+}
+
+// Número de mensajes sin leer sobre el botón de mensaje de un amigo o grupo.
+function conNoLeidos(boton, n) {
+    if (n > 0) {
+        boton.appendChild(nodo('span', 'insignia-boton', n > 99 ? '99+' : String(n)));
+        boton.title += ` (${n} sin leer)`;
+        boton.setAttribute('aria-label', boton.title);
+    }
+    return boton;
+}
+
+// La fila de quien te escribió queda marcada, así se ve de dónde viene el aviso de Social.
+function marcarNoLeidos(fila, n) {
+    if (n > 0) fila.classList.add('con-no-leidos');
+    return fila;
 }
 
 // Acepta o rechaza una invitación.

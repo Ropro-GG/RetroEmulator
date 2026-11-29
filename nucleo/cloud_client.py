@@ -375,6 +375,15 @@ class CloudClient:
         except Exception as e:
             print(f"[SOCIAL] No se pudo marcar la desconexión: {self._error_social(e)}")
 
+    def _sin_leer_por_amigo(self):
+        """{user_id: mensajes que te mandó y todavía no leíste}."""
+        try:
+            filas = self.client.table("mensajes").select("de").eq("para", self._yo()).is_("leido_en", "null").limit(1000).execute().data or []
+        except Exception as e:
+            print(f"[SOCIAL] Sin datos de mensajes sin leer: {self._error_social(e)}")
+            return {}
+        return Counter(f["de"] for f in filas)
+
     def _en_llamada(self, ids):
         """Amigos que están en una llamada (Supabase solo devuelve los que lo comparten)."""
         if not ids:
@@ -412,6 +421,7 @@ class CloudClient:
             presencias = self._presencias(aceptados)
             en_llamada = self._en_llamada(aceptados)
             conexiones = self._conexiones(aceptados)
+            sin_leer = self._sin_leer_por_amigo()
 
             amigos, recibidas, enviadas = [], [], []
             for f, otro in zip(filas, otros):
@@ -426,6 +436,7 @@ class CloudClient:
                     item["jugando"] = presencias.get(otro)
                     item["en_llamada"] = otro in en_llamada
                     item["estado"] = conexiones.get(otro, "desconectado")
+                    item["no_leidos"] = sin_leer.get(otro, 0)
                     amigos.append(item)
                 elif f["requester_id"] == yo:
                     enviadas.append(item)
