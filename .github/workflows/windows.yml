@@ -1,0 +1,60 @@
+# Arma RetroEmulator.exe en Windows y lo publica como versión de prueba.
+# Se dispara al subir una etiqueta v* (ej: git tag v0.1.0 && git push origin v0.1.0) o a mano desde Actions.
+name: Versión para Windows
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # para crear la versión en Releases
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Librerías de la app y el empaquetador
+      - run: pip install -r requirements.txt pyinstaller
+
+      # Las pruebas muestran qué falla en Windows, pero no frenan el armado
+      - name: Pruebas
+        continue-on-error: true
+        run: python -W ignore -m unittest discover -s tests
+
+      # Carpeta con RetroEmulator.exe; ui/ va adentro y mnemonic necesita sus listas de palabras
+      - name: Armar el .exe
+        run: >
+          pyinstaller gui_app.py --name RetroEmulator --windowed --noconfirm
+          --add-data "ui;ui" --collect-data mnemonic --collect-submodules keyring
+
+      # .env con la dirección y la clave pública de Supabase; la de KLIPY la agrega cada uno
+      - name: Crear .env
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          printf 'SUPABASE_URL=%s\nSUPABASE_KEY=%s\n# Para los GIFs del chat, agrega tu clave:\nKLIPY_API_KEY=\n' "$SUPABASE_URL" "$SUPABASE_KEY" > dist/RetroEmulator/.env
+
+      - name: Comprimir
+        run: Compress-Archive -Path dist/RetroEmulator -DestinationPath RetroEmulator-windows.zip
+
+      # Al probar a mano (sin etiqueta) queda para descargar en la página de la ejecución
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RetroEmulator-windows
+          path: RetroEmulator-windows.zip
+
+      - name: Publicar en Releases
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" RetroEmulator-windows.zip --prerelease --title "$GITHUB_REF_NAME (prueba en Windows)" --notes "Versión de prueba. Descomprimí la carpeta, abrí RetroEmulator.exe y, si Windows avisa, elegí Más información → Ejecutar de todas formas. Para los GIFs, agregá tu clave KLIPY_API_KEY en el archivo .env."

@@ -16,13 +16,11 @@ from dotenv import load_dotenv
 from supabase import create_client, Client
 from supabase.lib.client_options import SyncClientOptions
 
-from pathlib import Path
-
 from . import cifrado, gifs, grupos_cloud, imagenes, session_store
 from .boxart import analizar_titulo
 
-# El .env se busca junto a este archivo, sin importar desde dónde se ejecute la app
-RUTA_ENV = Path(__file__).resolve().parent.parent / ".env"
+# El mismo .env que usa gifs.py (en el proyecto, o al lado del .exe)
+RUTA_ENV = gifs.RUTA_ENV
 load_dotenv(RUTA_ENV)
 
 # OJO: getenv recibe el NOMBRE de la variable (como está escrito en el .env), no su valor.

@@ -1176,13 +1176,15 @@ def _medir_llamadas():
 # Prepara la carpeta de trabajo, crea la ventana y deja la app funcionando hasta que se cierre.
 def main():
     # La base local, las ROMs y la caché usan rutas relativas: desde otra carpeta aparecerían vacías
-    raiz = os.path.dirname(os.path.abspath(__file__))
+    # Como .exe, los datos quedan en la carpeta del programa y la interfaz viene empaquetada adentro
+    congelado = getattr(sys, "frozen", False)
+    raiz = os.path.dirname(sys.executable) if congelado else os.path.dirname(os.path.abspath(__file__))
     os.chdir(raiz)
     if MEDIR:
         _medir_llamadas()
         print(f"[ARRANQUE] {time.monotonic() - _INICIO:6.2f} s  librerías cargadas")
     api = API()
-    html_path = os.path.join(raiz, 'ui', 'index.html')
+    html_path = os.path.join(sys._MEIPASS if congelado else raiz, 'ui', 'index.html')
 
     window = webview.create_window(
         title='RetroEmulator',

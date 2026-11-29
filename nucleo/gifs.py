@@ -18,11 +18,15 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import sys
 from pathlib import Path
+
+# Como .exe, el .env va al lado del programa; si no, en la carpeta del proyecto
+RUTA_ENV = (Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent) / ".env"
 
 try:
     from dotenv import load_dotenv
-    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+    load_dotenv(RUTA_ENV)
 except Exception:  # python-dotenv no instalado: se usa lo que ya haya en el entorno
     pass
 
