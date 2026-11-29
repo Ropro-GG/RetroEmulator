@@ -1,4 +1,4 @@
-# Arma RetroEmulator.exe en Windows y lo publica como versión de prueba.
+# Arma RetroEmulator.exe en Windows y lo publica en Releases.
 # Se dispara al subir una etiqueta v* (ej: git tag v0.1.0 && git push origin v0.1.0) o a mano desde Actions.
 name: Versión para Windows
 
@@ -64,4 +64,4 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" RetroEmulator-windows.zip --prerelease --title "$GITHUB_REF_NAME (prueba en Windows)" --notes "Versión de prueba. Descomprimí la carpeta, abrí RetroEmulator.exe y, si Windows avisa, elegí Más información → Ejecutar de todas formas. Para los GIFs, agregá tu clave KLIPY_API_KEY en el archivo .env."
+        run: gh release create "$GITHUB_REF_NAME" RetroEmulator-windows.zip --title "RetroEmulator $GITHUB_REF_NAME" --notes-file .github/notas-version.md
