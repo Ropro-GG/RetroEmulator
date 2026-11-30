@@ -57,4 +57,4 @@ supabase/      Cambios de la base de datos
 tests/         Pruebas: python -m unittest discover -s tests
 ```
 
-Cada versión para Windows se arma sola con GitHub Actions al publicar una etiqueta `v*` (ver `.github/workflows/windows.yml`).
+Cada versión para Windows y Linux se arma sola con GitHub Actions al publicar una etiqueta `v*` (ver `.github/workflows/versiones.yml`).
