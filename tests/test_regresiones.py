@@ -1,5 +1,7 @@
 # Pruebas de errores ya corregidos, para que no vuelvan a aparecer.
 """Regresiones de la revisión del 2026-11-03. Ejecutar: python -m unittest discover -s tests"""
+import io
+import json
 import os
 import sys
 import tempfile
@@ -1051,6 +1053,33 @@ class AdjuntosDeDenuncia(unittest.TestCase):
             res = cloud.mensajes_para_denunciar("otro")
         marcar.assert_not_called()
         self.assertEqual(res["mensajes"][0]["texto"], "hola")
+
+
+class CaratulasDeGitHub(unittest.TestCase):
+    """thumbnails.libretro.com quedó vacío: las carátulas salen de los repositorios de GitHub."""
+
+    def _respuesta(self, arbol):
+        r = mock.MagicMock()
+        r.__enter__.return_value = io.BytesIO(json.dumps(arbol).encode())
+        return r
+
+    def test_lista_sin_enlaces_simbolicos(self):
+        arbol = {"tree": [{"path": "B (USA).png", "type": "blob", "mode": "100644"},
+                          {"path": "A (USA).png", "type": "blob", "mode": "100644"},
+                          {"path": "A (Europe).png", "type": "blob", "mode": "120000"},
+                          {"path": "notas.txt", "type": "blob", "mode": "100644"}]}
+        with mock.patch.object(boxart.urllib.request, "urlopen", return_value=self._respuesta(arbol)) as abrir:
+            self.assertEqual(boxart._descargar_listado("Sony - PlayStation"), ["A (USA).png", "B (USA).png"])
+        self.assertIn("/Sony_-_PlayStation/", abrir.call_args[0][0].full_url)
+
+    def test_limite_de_github_no_se_guarda_como_vacio(self):
+        limite = boxart.urllib.error.HTTPError("u", 403, "rate limit", {}, None)
+        with mock.patch.object(boxart.urllib.request, "urlopen", side_effect=limite):
+            self.assertRaises(boxart.urllib.error.HTTPError, boxart._descargar_listado, "Sony - PlayStation")
+
+    def test_url_de_imagen(self):
+        self.assertEqual(boxart._url_sistema("Sony - PlayStation", "Named_Snaps"),
+                         "https://raw.githubusercontent.com/libretro-thumbnails/Sony_-_PlayStation/HEAD/Named_Snaps/")
 
 
 if __name__ == "__main__":

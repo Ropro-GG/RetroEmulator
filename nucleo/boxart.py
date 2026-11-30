@@ -3,7 +3,6 @@
 # coincide con el nombre de la ROM y la guarda en roms/boxarts/. También sugiere y valida
 # títulos para la lista de deseados.
 import base64
-import html
 import json
 import os
 import re
@@ -20,7 +19,10 @@ CARPETA_ROMS_BASE = "roms"
 CARPETA_BOXARTS = os.path.join(CARPETA_ROMS_BASE, "boxarts")
 CARPETA_CACHE = os.path.join(CARPETA_BOXARTS, ".cache")
 
-URL_BASE = "https://thumbnails.libretro.com"
+# thumbnails.libretro.com quedó vacío (2026-11): las mismas carátulas se toman de los repositorios de GitHub
+URL_BASE = "https://raw.githubusercontent.com/libretro-thumbnails"
+URL_LISTADO = "https://api.github.com/repos/libretro-thumbnails/{repo}/git/trees/HEAD:{tipo}"
+FUENTE = "github"   # las cachés vacías de otra fuente no valen: eran del servidor caído
 TIPO_IMAGEN = "Named_Boxarts"
 USER_AGENT = "Mozilla/5.0 (RetroEmulator)"
 TTL_INDICE = 14 * 24 * 3600      # listado con datos
@@ -179,21 +181,30 @@ def _es_imagen(datos):
 
 
 # Dirección de la carpeta de carátulas de una consola.
-def _url_sistema(sistema):
-    return f"{URL_BASE}/{urllib.parse.quote(sistema)}/{TIPO_IMAGEN}/"
+# "Sony - PlayStation" -> repositorio "Sony_-_PlayStation"
+def _repo(sistema):
+    return urllib.parse.quote(sistema.replace(" ", "_"))
+
+
+# Carpeta de imágenes de un sistema (carátulas, capturas o pantallas de título)
+def _url_sistema(sistema, tipo=TIPO_IMAGEN):
+    return f"{URL_BASE}/{_repo(sistema)}/HEAD/{tipo}/"
 
 
 def _descargar_listado(sistema):
     """Lista de archivos .png disponibles para un sistema, o None si no hay listado."""
-    datos = _http_get(_url_sistema(sistema), timeout=30, reintentos=2)
-    if not datos:
-        return None
-    texto = datos.decode("utf-8", errors="ignore")
-    nombres = set()
-    for href in re.findall(r'href="([^"]+?\.png)"', texto, flags=re.IGNORECASE):
-        nombre = urllib.parse.unquote(html.unescape(href)).rsplit("/", 1)[-1]
-        if nombre:
-            nombres.add(nombre)
+    pedido = urllib.request.Request(URL_LISTADO.format(repo=_repo(sistema), tipo=TIPO_IMAGEN),
+                                    headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"})
+    try:
+        with urllib.request.urlopen(pedido, timeout=30) as r:
+            arbol = json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None   # GitHub no tiene ese sistema
+        raise   # 403/429: límite de GitHub; no se guarda como "sin carátulas"
+    # Los enlaces simbólicos (modo 120000) se descargarían como texto, no como imagen
+    nombres = {n["path"] for n in arbol.get("tree", [])
+               if n.get("type") == "blob" and n.get("mode") != "120000" and n["path"].lower().endswith(".png")}
     return sorted(nombres) or None
 
 
@@ -277,7 +288,7 @@ def _cargar_indice(sistema):
     cache = _leer_json(ruta)
     ahora = time.time()
 
-    if cache:
+    if cache and (cache.get("archivos") or cache.get("fuente") == FUENTE):
         ttl = TTL_INDICE if cache.get("archivos") else TTL_INDICE_VACIO
         if ahora - cache.get("ts", 0) < ttl:
             return _Indice(sistema, cache["archivos"]) if cache.get("archivos") else None
@@ -291,7 +302,7 @@ def _cargar_indice(sistema):
             return _Indice(sistema, cache["archivos"])
         return None
 
-    _guardar_json(ruta, {"ts": ahora, "archivos": archivos or []})
+    _guardar_json(ruta, {"ts": ahora, "archivos": archivos or [], "fuente": FUENTE})
     if archivos:
         print(f"[BOXART] Listado de '{sistema}': {len(archivos)} carátulas")
         return _Indice(sistema, archivos)

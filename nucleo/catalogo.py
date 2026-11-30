@@ -285,12 +285,11 @@ def ficha(identificativo, nombre_consola, titulo):
     juego = next((j for j in juegos if j["clave"] == clave), None)
     if not juego:
         return {"exito": False, "error": "Ese juego no está en el catálogo."}
-    base = f"{boxart.URL_BASE}/{urllib.parse.quote(sistema)}"
     archivo = urllib.parse.quote(juego["archivo"]) + ".png"
     return {"exito": True, "juego": {**juego, "identificativo": identificativo, "consola": nombre_consola,
                                      # Como en Steam, el visor arranca con imágenes del juego; la caja va al final
-                                     "imagenes": [{"src": f"{base}/Named_Snaps/{archivo}", "etiqueta": "En juego"},
-                                                  {"src": f"{base}/Named_Titles/{archivo}", "etiqueta": "Pantalla de título"},
+                                     "imagenes": [{"src": boxart._url_sistema(sistema, "Named_Snaps") + archivo, "etiqueta": "En juego"},
+                                                  {"src": boxart._url_sistema(sistema, "Named_Titles") + archivo, "etiqueta": "Pantalla de título"},
                                                   {"src": juego["portada"], "etiqueta": "Caja"}],
                                      "descripcion": _descripcion(juego["titulo"], clave)}}
 
