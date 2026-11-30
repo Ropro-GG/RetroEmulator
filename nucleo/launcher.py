@@ -89,7 +89,7 @@ def ejecutar_juego(juego_id, al_iniciar=None, al_cerrar=None, variante=False):
     ).start()
     return {"exito": True}
 
-INTERNOS = {"gb"}   # consolas con emulador propio dentro de la app
+INTERNOS = {"gb", "gbc"}   # consolas con emulador propio dentro de la app
 _interno = None     # juego abierto en el emulador de la app (uno a la vez)
 
 

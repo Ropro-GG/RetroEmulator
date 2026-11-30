@@ -13,7 +13,7 @@ const terminada = () => /Passed|Failed/.test(gb.serie) || (informeEnRam() && ram
 
 for (let i = 0; i < Number(cuadros) && !terminada(); i++) gb.cuadro();
 for (let j = 0; j < 30; j++) gb.cuadro();   // deja terminar el mensaje
-if (salida) fs.writeFileSync(salida, gb.indices);
+if (salida) fs.writeFileSync(salida, gb.color ? gb.pantalla : gb.indices);   // a color: RGBA; clásica: tono 0-3
 let texto = gb.serie;
 if (informeEnRam()) texto += Buffer.from(ram.subarray(4, ram.indexOf(0, 4))).toString("latin1");
 // Si no informó por otro lado, el texto que quedó en pantalla (Blargg usa los códigos ASCII como número de tile)

@@ -53,4 +53,26 @@ assert.strictEqual(cpu.leer16(cpu.sp), 0x109);   // vuelve al HALT, no a la inst
 cpu.paso(); cpu.paso();
 assert.strictEqual(cpu.c, 1);                    // INC C corrió una sola vez
 assert.strictEqual(cpu.pc, 0x109);
+
+// 3) Game Boy Color: bancos de WRAM, copia HDMA a la VRAM y cambio a doble velocidad con STOP
+const color = new Uint8Array(0x8000);
+color[0x143] = 0x80;
+color.set([0x3E, 0x01, 0xE0, 0x4D, 0x10, 0x00, 0x18, 0xFE], 0x100);   // LD A,1; LDH (4D),A; STOP; JR $
+const gbc = new GameBoy(color);
+assert.strictEqual(gbc.a, 0x11);                          // así detectan los juegos que es una Game Boy Color
+gbc.escribir(0xD000, 0x11);
+gbc.escribir(0xFF70, 3); gbc.escribir(0xD000, 0x33);
+assert.strictEqual(gbc.leer(0xF000), 0x33);               // el espejo también ve el banco elegido
+gbc.escribir(0xFF70, 1);
+assert.strictEqual(gbc.leer(0xD000), 0x11);
+for (let i = 0; i < 32; i++) gbc.escribir(0xC000 + i, i + 1);
+gbc.escribir(0xFF4F, 1);                                  // banco 1 de la VRAM
+[0xC0, 0x00, 0x00, 0x00].forEach((v, i) => gbc.escribir(0xFF51 + i, v));
+gbc.escribir(0xFF55, 0x01);                               // 2 bloques de 16 bytes, todo junto
+assert.deepStrictEqual(Array.from(gbc.vram.subarray(0x2000, 0x2020)), Array.from({ length: 32 }, (_, i) => i + 1));
+assert.strictEqual(gbc.leer(0xFF55), 0xFF);               // terminó
+while (gbc.pc !== 0x106) gbc.paso();
+assert.ok(gbc.dobleVelocidad);
+assert.strictEqual(gbc.leer(0xFF4D) & 0x80, 0x80);
+assert.strictEqual(gbc.paso(), 6);                        // JR (12 ciclos) son 6 de pantalla a doble velocidad
 console.log("casos ok");

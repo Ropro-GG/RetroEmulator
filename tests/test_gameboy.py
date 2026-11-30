@@ -19,6 +19,8 @@ ARCHIVOS = {
     "dmg_sound.gb": BLARGG + "dmg_sound/dmg_sound.gb",
     "dmg-acid2.gb": "https://github.com/mattcurrie/dmg-acid2/releases/download/v1.0/dmg-acid2.gb",
     "dmg-acid2.png": "https://raw.githubusercontent.com/mattcurrie/dmg-acid2/master/img/reference-dmg.png",
+    "cgb-acid2.gbc": "https://github.com/mattcurrie/cgb-acid2/releases/download/v1.1/cgb-acid2.gbc",
+    "cgb-acid2.png": "https://raw.githubusercontent.com/mattcurrie/cgb-acid2/master/img/reference.png",
 }
 
 
@@ -75,6 +77,16 @@ class EmuladorGameBoy(unittest.TestCase):
         # La imagen de referencia usa grises: blanco = tono 0 ... negro = tono 3
         esperada = Image.open(os.path.join(ROMS, "dmg-acid2.png")).convert("L")
         distintos = sum(1 for i, gris in enumerate(esperada.tobytes()) if round((255 - gris) / 85) != tonos[i])
+        self.assertEqual(distintos, 0, f"{distintos} puntos distintos a la referencia")
+
+    def test_dibujo_a_color(self):
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = os.path.join(carpeta, "pantalla")
+            self.correr("cgb-acid2.gbc", 120, ruta)
+            with open(ruta, "rb") as f:
+                obtenida = Image.frombytes("RGBA", (160, 144), f.read()).convert("RGB").tobytes()
+        esperada = Image.open(os.path.join(ROMS, "cgb-acid2.png")).convert("RGB").tobytes()
+        distintos = sum(1 for i in range(0, len(esperada), 3) if obtenida[i:i + 3] != esperada[i:i + 3])
         self.assertEqual(distintos, 0, f"{distintos} puntos distintos a la referencia")
 
 

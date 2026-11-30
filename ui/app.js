@@ -5921,6 +5921,11 @@ function aplicarAjustesGameBoy() {
     document.getElementById('gb-pantalla').className = 'gb-pantalla filtro-' + gbAjustes.filtro;
     document.getElementById('gb-cuerpo').className = 'gb-cuerpo ' + (gbAjustes.marco === 'si' ? 'con-marco' : 'sin-marco');
     if (!gbActual) return;
+    // Los juegos a color traen sus propios colores: la paleta solo cambia los de la Game Boy clásica
+    const aColor = gbActual.gb.color;
+    document.getElementById('gb-paleta').disabled = aColor;
+    document.getElementById('gb-paleta').title = aColor ? 'Este juego trae sus propios colores' : '';
+    document.querySelector('.gb-marca small').textContent = aColor ? 'COLOR' : 'POCKET';
     gbActual.gb.ponerPaleta(GB_PALETAS[gbAjustes.paleta] || GB_PALETAS.verde);
     if (gbActual.audio) gbActual.audio.ganancia.gain.value = Number(gbAjustes.volumen) / 100;
 }

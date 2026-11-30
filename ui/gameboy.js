@@ -1,4 +1,5 @@
-// Emulador de Game Boy (el modelo clásico, DMG) propio de RetroEmulator.
+// Emulador de Game Boy y Game Boy Color propio de RetroEmulator.
+// Los juegos de Game Boy corren como en la clásica (DMG); los que traen color, como en la Game Boy Color (CGB).
 // Corre dentro de la ventana de la app y también en Node, para las pruebas automáticas.
 // Referencia del hardware: Pan Docs (https://gbdev.io/pandocs/).
 (function (global) {
@@ -162,6 +163,7 @@ class Sonido {
         [0x80, 0xBF, 0xF3, 0xFF, 0xBF, 0xFF, 0x3F, 0x00, 0xFF, 0xBF, 0x7F, 0xFF, 0x9F, 0xFF, 0xBF, 0xFF, 0xFF, 0x00, 0x00, 0xBF, 0x77, 0xF3]
             .forEach((v, i) => { this.regs[i] = v; });   // valores al terminar el arranque de la consola
         this.encendido = true;
+        this.color = false;   // la Game Boy Color borra también el largo de las notas al apagar el sonido
         this.canales = [0, 1, 2, 3].map(() => ({ activo: false, largo: 0, volumen: 0, envTimer: 0, timer: 0, pos: 0, lfsr: 0x7FFF }));
         this.barrido = { timer: 0, activo: false, sombra: 0, conResta: false };
         this.paso = 0; this.ciclosSecuenciador = 0;
@@ -211,7 +213,7 @@ class Sonido {
         if (dir === 0xFF26) {
             if (!(v & 0x80) && this.encendido) {   // apagar el sonido borra sus registros (el largo de las notas queda)
                 this.regs.fill(0, 0, 0x16);
-                this.canales.forEach(ch => { ch.activo = false; ch.pos = 0; });
+                this.canales.forEach(ch => { ch.activo = false; ch.pos = 0; if (this.color) ch.largo = 0; });
             } else if ((v & 0x80) && !this.encendido) {
                 this.paso = 0;
             }
@@ -223,7 +225,7 @@ class Sonido {
         const c = Math.floor(i / 5), k = i % 5, ch = this.canales[c];
         if (!this.encendido) {
             // Apagado, la Game Boy clásica solo acepta el largo de las notas
-            if (k === 1) ch.largo = c === 2 ? 256 - v : 64 - (v & 0x3F);
+            if (k === 1 && !this.color) ch.largo = c === 2 ? 256 - v : 64 - (v & 0x3F);
             return;
         }
         const antes = this.regs[i];
@@ -379,23 +381,28 @@ class GameBoy {
     // rom: los bytes del juego; ramGuardada: la partida guardada (.sav), si hay
     constructor(rom, ramGuardada) {
         if (rom.length < 0x150) throw new Error("El archivo es demasiado chico para ser un juego de Game Boy.");
-        if (rom[0x143] === 0xC0) throw new Error("Este juego es solo para Game Boy Color.");
+        this.color = !!(rom[0x143] & 0x80);   // 80: anda en las dos y usa color; C0: solo Game Boy Color
         this.cartucho = new Cartucho(rom, ramGuardada);
-        this.vram = new Uint8Array(0x2000);
-        this.wram = new Uint8Array(0x2000);
+        this.vram = new Uint8Array(0x4000);   // 2 bancos de 8 KB (el segundo solo en la Color)
+        this.wram = new Uint8Array(0x8000);   // 8 bancos de 4 KB (la clásica usa los 2 primeros)
         this.oam = new Uint8Array(0xA0);
         this.hram = new Uint8Array(0x7F);
         this.pantalla = new Uint8ClampedArray(ANCHO * ALTO * 4);   // RGBA, lista para un canvas
         this.indices = new Uint8Array(ANCHO * ALTO);               // tono 0-3 de cada punto (para las pruebas)
         this.fondoLinea = new Uint8Array(ANCHO);
         this.ocupado = new Uint8Array(ANCHO);
-        this.serie = "";
+        this.prioridadFondo = new Uint8Array(ANCHO);
+        this.serie = "";   // lo que el juego manda por el cable link (las ROMs de prueba escriben ahí)
         this.colores = COLORES;
-        this.sonido = new Sonido();   // lo que el juego manda por el cable link (las ROMs de prueba escriben ahí)
+        this.sonido = new Sonido();
+        this.sonido.color = this.color;
 
         // Estado en que la consola deja todo al terminar su arranque (sin la ROM de arranque de Nintendo)
         this.a = 0x01; this.f = 0xB0; this.b = 0x00; this.c = 0x13;
         this.d = 0x00; this.e = 0xD8; this.h = 0x01; this.l = 0x4D;
+        if (this.color) {   // A = 11 es como los juegos saben que están en una Game Boy Color
+            this.a = 0x11; this.f = 0x80; this.c = 0x00; this.d = 0xFF; this.e = 0x56; this.h = 0x00; this.l = 0x0D;
+        }
         this.sp = 0xFFFE; this.pc = 0x0100;
         this.ime = false; this.eiPendiente = false; this.eiActivando = false; this.detenido = false;
         this.ie = 0; this.if_ = 0x01;
@@ -406,6 +413,12 @@ class GameBoy {
         this.modo = 2; this.puntos = 0; this.lineaVentana = 0; this.lineaStat = false;
         this.ciclosCuadro = 0; this.bugHalt = false;
         this.dmaActivo = false; this.dmaRegistro = 0xFF; this.dmaOrigen = 0; this.dmaPos = 0; this.dmaCiclos = 0;
+        // Solo Game Boy Color: bancos de VRAM y WRAM, paletas (64 bytes cada una, 15 bits por color), doble velocidad y HDMA
+        this.vbk = 0; this.svbk = 1;
+        this.paletasFondo = new Uint8Array(64).fill(0xFF); this.paletasSprites = new Uint8Array(64).fill(0xFF);
+        this.bcps = 0; this.ocps = 0;
+        this.dobleVelocidad = false; this.key1 = 0; this.ciclosPausa = 0;
+        this.hdmaOrigen = 0; this.hdmaDestino = 0; this.hdmaRestante = 0; this.hdmaActivo = false;
         for (let i = 0; i < ANCHO * ALTO; i++) this.pintar(i, 0);
     }
 
@@ -423,6 +436,7 @@ class GameBoy {
     // Cambia los 4 colores (de claro a oscuro) y repinta la imagen actual
     ponerPaleta(colores) {
         this.colores = colores;
+        if (this.color) return;   // los juegos a color traen sus propias paletas
         for (let i = 0; i < ANCHO * ALTO; i++) this.pintar(i, this.indices[i]);
     }
 
@@ -454,10 +468,9 @@ class GameBoy {
 
     leerBus(dir) {
         if (dir < 0x8000) return this.cartucho.leerRom(dir);
-        if (dir < 0xA000) return this.vram[dir - 0x8000];
+        if (dir < 0xA000) return this.vram[this.vbk * 0x2000 + dir - 0x8000];
         if (dir < 0xC000) return this.cartucho.leerRam(dir);
-        if (dir < 0xE000) return this.wram[dir - 0xC000];
-        if (dir < 0xFE00) return this.wram[dir - 0xE000];   // copia espejo de la RAM
+        if (dir < 0xFE00) return this.wram[this.posicionWram(dir)];
         if (dir < 0xFEA0) return this.oam[dir - 0xFE00];
         if (dir < 0xFF00) return 0xFF;
         if (dir < 0xFF80) return this.leerIo(dir);
@@ -468,15 +481,20 @@ class GameBoy {
     escribir(dir, v) {
         v &= 0xFF;
         if (dir < 0x8000) this.cartucho.escribirRom(dir, v);
-        else if (dir < 0xA000) this.vram[dir - 0x8000] = v;
+        else if (dir < 0xA000) this.vram[this.vbk * 0x2000 + dir - 0x8000] = v;
         else if (dir < 0xC000) this.cartucho.escribirRam(dir, v);
-        else if (dir < 0xE000) this.wram[dir - 0xC000] = v;
-        else if (dir < 0xFE00) this.wram[dir - 0xE000] = v;
+        else if (dir < 0xFE00) this.wram[this.posicionWram(dir)] = v;
         else if (dir < 0xFEA0) { if (!this.dmaActivo) this.oam[dir - 0xFE00] = v; }
         else if (dir < 0xFF00) { /* zona sin uso */ }
         else if (dir < 0xFF80) this.escribirIo(dir, v);
         else if (dir < 0xFFFF) this.hram[dir - 0xFF80] = v;
         else this.ie = v;
+    }
+
+    // C000-CFFF es el banco 0 y D000-DFFF el elegido en SVBK; E000-FDFF es una copia espejo
+    posicionWram(dir) {
+        const d = (dir - 0xC000) & 0x1FFF;
+        return d < 0x1000 ? d : this.svbk * 0x1000 + d - 0x1000;
     }
 
     leer16(dir) { return this.leer(dir) | (this.leer((dir + 1) & 0xFFFF) << 8); }
@@ -512,6 +530,18 @@ class GameBoy {
             case 0xFF4B: return this.wx;
         }
         if (dir >= 0xFF10 && dir < 0xFF40) return this.sonido.leer(dir);
+        if (this.color) {
+            switch (dir) {
+                case 0xFF4D: return 0x7E | (this.dobleVelocidad ? 0x80 : 0) | this.key1;
+                case 0xFF4F: return 0xFE | this.vbk;
+                case 0xFF55: return (this.hdmaActivo ? 0 : 0x80) | ((this.hdmaRestante - 1) & 0x7F);
+                case 0xFF68: return this.bcps | 0x40;
+                case 0xFF69: return this.paletasFondo[this.bcps & 0x3F];
+                case 0xFF6A: return this.ocps | 0x40;
+                case 0xFF6B: return this.paletasSprites[this.ocps & 0x3F];
+                case 0xFF70: return 0xF8 | this.svbk;
+            }
+        }
         return 0xFF;
     }
 
@@ -555,7 +585,38 @@ class GameBoy {
             case 0xFF4A: this.wy = v; return;
             case 0xFF4B: this.wx = v; return;
         }
-        if (dir >= 0xFF10 && dir < 0xFF40) this.sonido.escribir(dir, v);
+        if (dir >= 0xFF10 && dir < 0xFF40) { this.sonido.escribir(dir, v); return; }
+        if (!this.color) return;
+        switch (dir) {
+            case 0xFF4D: this.key1 = v & 1; return;   // pide doble velocidad: se cambia con la próxima instrucción STOP
+            case 0xFF4F: this.vbk = v & 1; return;
+            case 0xFF51: this.hdmaOrigen = (this.hdmaOrigen & 0x00F0) | (v << 8); return;
+            case 0xFF52: this.hdmaOrigen = (this.hdmaOrigen & 0xFF00) | (v & 0xF0); return;
+            case 0xFF53: this.hdmaDestino = (this.hdmaDestino & 0x00F0) | ((v & 0x1F) << 8); return;
+            case 0xFF54: this.hdmaDestino = (this.hdmaDestino & 0x1F00) | (v & 0xF0); return;
+            case 0xFF55:
+                // Copia a la VRAM de a 16 bytes: toda junta (bit 7 en 0) o un bloque en cada pausa de línea (bit 7 en 1)
+                if (this.hdmaActivo && !(v & 0x80)) { this.hdmaActivo = false; return; }   // cortar la copia por líneas
+                this.hdmaRestante = (v & 0x7F) + 1;
+                if (v & 0x80) { this.hdmaActivo = true; return; }
+                this.ciclosPausa += this.hdmaRestante * (this.dobleVelocidad ? 64 : 32);   // el procesador espera mientras copia
+                while (this.hdmaRestante) this.copiarBloqueHdma();
+                return;
+            case 0xFF68: this.bcps = v & 0xBF; return;
+            case 0xFF69: this.paletasFondo[this.bcps & 0x3F] = v; if (this.bcps & 0x80) this.bcps = 0x80 | ((this.bcps + 1) & 0x3F); return;
+            case 0xFF6A: this.ocps = v & 0xBF; return;
+            case 0xFF6B: this.paletasSprites[this.ocps & 0x3F] = v; if (this.ocps & 0x80) this.ocps = 0x80 | ((this.ocps + 1) & 0x3F); return;
+            case 0xFF70: this.svbk = (v & 7) || 1; return;
+        }
+    }
+
+    copiarBloqueHdma() {
+        for (let i = 0; i < 16; i++) {
+            this.vram[this.vbk * 0x2000 + ((this.hdmaDestino + i) & 0x1FFF)] = this.leerBus((this.hdmaOrigen + i) & 0xFFFF);
+        }
+        this.hdmaOrigen = (this.hdmaOrigen + 16) & 0xFFFF;
+        this.hdmaDestino = (this.hdmaDestino + 16) & 0x1FFF;
+        if (--this.hdmaRestante === 0) this.hdmaActivo = false;
     }
 
     avanzarDma(ciclos) {
@@ -613,7 +674,9 @@ class GameBoy {
                 this.puntos -= 80; this.modo = 3;
             } else if (this.modo === 3) {
                 if (this.puntos < 172) return;
-                this.puntos -= 172; this.dibujarLinea(); this.modo = 0;
+                this.puntos -= 172; this.modo = 0;
+                if (this.color) this.dibujarLineaColor(); else this.dibujarLinea();
+                if (this.hdmaActivo) this.copiarBloqueHdma();   // shortcut: no frena al procesador esos ciclos; ajustarlo si algún juego se desfasa
             } else if (this.modo === 0) {
                 if (this.puntos < 204) return;
                 this.puntos -= 204; this.ly++;
@@ -632,6 +695,14 @@ class GameBoy {
         const c = this.colores[tono];
         this.indices[i] = tono;
         this.pantalla[i * 4] = c[0]; this.pantalla[i * 4 + 1] = c[1]; this.pantalla[i * 4 + 2] = c[2]; this.pantalla[i * 4 + 3] = 255;
+    }
+
+    // Punto i con el color número n de una paleta de la Game Boy Color (15 bits: 5 de rojo, verde y azul)
+    pintarColor(i, paletas, n) {
+        const c = paletas[n * 2] | (paletas[n * 2 + 1] << 8);
+        const r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+        this.pantalla[i * 4] = (r << 3) | (r >> 2); this.pantalla[i * 4 + 1] = (g << 3) | (g >> 2);
+        this.pantalla[i * 4 + 2] = (b << 3) | (b >> 2); this.pantalla[i * 4 + 3] = 255;
     }
 
     // Color (0-3) de un punto de un tile en la VRAM
@@ -691,6 +762,51 @@ class GameBoy {
         }
     }
 
+    // Línea en la Game Boy Color: cada tile del fondo tiene atributos en el banco 1 (paleta, banco, espejado y prioridad)
+    dibujarLineaColor() {
+        const y = this.ly, base = y * ANCHO, lcdc = this.lcdc;
+        const ventana = (lcdc & 0x20) && this.wy <= y && this.wx <= 166;
+        const inicioVentana = this.wx - 7;
+        for (let x = 0; x < ANCHO; x++) {
+            let px, py, mapa;
+            if (ventana && x >= inicioVentana) { px = x - inicioVentana; py = this.lineaVentana; mapa = lcdc & 0x40 ? 0x1C00 : 0x1800; }
+            else { px = (x + this.scx) & 0xFF; py = (y + this.scy) & 0xFF; mapa = lcdc & 0x08 ? 0x1C00 : 0x1800; }
+            const pos = mapa + (py >> 3) * 32 + (px >> 3);
+            const num = this.vram[pos], atr = this.vram[0x2000 + pos];
+            const dirTile = (atr & 0x08 ? 0x2000 : 0) + (lcdc & 0x10 ? num * 16 : 0x1000 + ((num << 24) >> 24) * 16);
+            const tono = this.puntoTile(dirTile, atr & 0x40 ? 7 - (py & 7) : py & 7, atr & 0x20 ? 7 - (px & 7) : px & 7);
+            this.fondoLinea[x] = tono;
+            this.prioridadFondo[x] = atr & 0x80;
+            this.pintarColor(base + x, this.paletasFondo, (atr & 7) * 4 + tono);
+        }
+        if (ventana && inicioVentana < ANCHO) this.lineaVentana++;
+
+        // Sprites: hasta 10 por línea; acá gana siempre el primero en la OAM
+        if (!(lcdc & 0x02)) return;
+        const alto = lcdc & 0x04 ? 16 : 8;
+        this.ocupado.fill(0);
+        for (let i = 0, cuenta = 0; i < 40 && cuenta < 10; i++) {
+            const sy = this.oam[i * 4] - 16;
+            if (y < sy || y >= sy + alto) continue;
+            cuenta++;
+            const sx = this.oam[i * 4 + 1] - 8, atr = this.oam[i * 4 + 3];
+            let tile = this.oam[i * 4 + 2], fila = y - sy;
+            if (atr & 0x40) fila = alto - 1 - fila;
+            if (alto === 16) tile &= 0xFE;
+            const dirTile = (atr & 0x08 ? 0x2000 : 0) + tile * 16;
+            for (let c = 0; c < 8; c++) {
+                const x = sx + c;
+                if (x < 0 || x >= ANCHO || this.ocupado[x]) continue;
+                const tono = this.puntoTile(dirTile, fila, atr & 0x20 ? 7 - c : c);
+                if (!tono) continue;
+                this.ocupado[x] = 1;
+                // Con el bit 0 de LCDC en 0 los sprites quedan siempre adelante; si no, el fondo puede taparlos
+                if ((lcdc & 0x01) && this.fondoLinea[x] && ((atr & 0x80) || this.prioridadFondo[x])) continue;
+                this.pintarColor(base + x, this.paletasSprites, (atr & 7) * 4 + tono);
+            }
+        }
+    }
+
     // ---------- Procesador (Sharp SM83) ----------
 
     // Ejecuta una instrucción (o atiende una interrupción) y avanza el resto del hardware; devuelve los ciclos usados
@@ -704,7 +820,8 @@ class GameBoy {
             // Bug de HALT: tras un HALT que no llegó a detenerse, el procesador lee dos veces el byte siguiente
             if (this.bugHalt) this.bugHalt = false;
             else this.pc = (this.pc + 1) & 0xFFFF;
-            ciclos = this.ejecutar(op);
+            ciclos = this.ejecutar(op) + this.ciclosPausa;
+            this.ciclosPausa = 0;
         }
         if (this.eiActivando) this.ime = true;
 
@@ -722,9 +839,11 @@ class GameBoy {
         }
         this.avanzarTimer(ciclos);
         this.avanzarDma(ciclos);
-        this.avanzarPpu(ciclos);
-        this.sonido.avanzar(ciclos);
-        return ciclos;
+        // En doble velocidad el procesador y el temporizador van al doble, pero la pantalla y el sonido no
+        const lentos = this.dobleVelocidad ? ciclos >> 1 : ciclos;
+        this.avanzarPpu(lentos);
+        this.sonido.avanzar(lentos);
+        return lentos;
     }
 
     byte() { const v = this.leer(this.pc); this.pc = (this.pc + 1) & 0xFFFF; return v; }
@@ -827,7 +946,11 @@ class GameBoy {
                 case 0:
                     if (y === 0) return 4;                                                      // NOP
                     if (y === 1) { this.escribir16(this.palabra(), this.sp); return 20; }       // LD (a16),SP
-                    if (y === 2) { this.byte(); return 4; }                                     // STOP
+                    if (y === 2) {                                                              // STOP
+                        this.byte();
+                        if (this.color && this.key1) { this.dobleVelocidad = !this.dobleVelocidad; this.key1 = 0; this.contador = 0; }
+                        return 4;
+                    }
                     {
                         const e = (this.byte() << 24) >> 24;                                    // JR / JR cc
                         if (y === 3 || this.condicion(y - 4)) { this.pc = (this.pc + e) & 0xFFFF; return 12; }
