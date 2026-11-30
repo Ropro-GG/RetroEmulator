@@ -1,6 +1,6 @@
-## Cómo instalar y usar RetroEmulator en Windows
+## Cómo instalar y usar RetroEmulator
 
-### 1. Descargar la app
+### 1. Descargar la app (Windows)
 1. Descargá **RetroEmulator-windows.zip** (está más abajo, en *Assets*).
 2. Descomprimilo en una carpeta tuya, por ejemplo **Documentos**. No lo pongas en *Archivos de programa*: la app guarda ahí tu biblioteca y su caché.
 3. Abrí **RetroEmulator.exe**. Si Windows muestra "Windows protegió su PC", elegí **Más información → Ejecutar de todas formas**.
@@ -43,3 +43,12 @@ Algunas consolas (PlayStation, PlayStation 2 y otras) necesitan además el **BIO
 ### Requisitos
 - Windows 10 u 11 de 64 bits.
 - **WebView2**: ya viene en Windows 10 y 11 actualizados. Si la ventana queda en blanco, instalalo desde https://developer.microsoft.com/microsoft-edge/webview2/
+
+---
+
+### En Linux
+1. Descargá **RetroEmulator-linux.tar.gz** y descomprimilo en una carpeta tuya: `tar -xzf RetroEmulator-linux.tar.gz`
+2. Abrí `RetroEmulator/RetroEmulator` (doble clic o desde la terminal).
+3. Seguí los pasos 2 a 5 de arriba. Las rutas usan `/` (por ejemplo `roms/snes`) y en el paso 4 elegís el programa del emulador en vez de un `.exe`. Muchos emuladores están en los repositorios de tu distro o en Flathub.
+
+Requisitos: Linux de 64 bits con un escritorio X11 o Wayland (Ubuntu 22.04 o más nuevo, Fedora, Arch y similares). Si no abre y la terminal menciona `xcb-cursor`, instalá `libxcb-cursor0` (Ubuntu/Debian) o `xcb-util-cursor` (Fedora/Arch).
