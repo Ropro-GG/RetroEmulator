@@ -16,6 +16,7 @@ Biblioteca para juegos retro con amigos, chat y comunidad, en una sola app. Orga
 **Biblioteca**
 - Encuentra tus juegos en la carpeta `roms` y les busca la carátula.
 - Abre cada juego con el emulador que elijas para su consola y anota cuánto tiempo jugaste.
+- Trae su propio emulador de Game Boy, con sonido, filtros (CRT, LCD y más) y marco de la consola: no hace falta instalar nada para esos juegos.
 - Muestra los logros de RetroAchievements y avisa cuando desbloqueás uno mientras jugás.
 
 **Catálogo**

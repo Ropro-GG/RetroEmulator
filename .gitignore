@@ -12,3 +12,4 @@ cache/
 docs/
 # Herramientas y claves de desarrollo: no se suben a GitHub
 dev/
+tests/gameboy/roms/

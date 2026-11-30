@@ -342,6 +342,7 @@ async function lanzarJuego(gameId) {
         const res = await window.pywebview.api.lanzar_juego(gameId);
         
         if (res && res.exito) {
+            if (res.interno) abrirGameBoy(res);
             return;
         } else if (res && res.requiere_seleccion) {
             let mensaje = "Se encontraron varias opciones para este juego. Elegí cuál abrir:\n\n";
@@ -354,7 +355,8 @@ async function lanzarJuego(gameId) {
                 const indice = parseInt(seleccion.trim()) - 1;
                 if (!isNaN(indice) && indice >= 0 && indice < res.opciones.length) {
                     const elegido = await window.pywebview.api.lanzar_juego(res.opciones[indice].id, true);
-                    if (!elegido || !elegido.exito) {
+                    if (elegido && elegido.interno) abrirGameBoy(elegido);
+                    else if (!elegido || !elegido.exito) {
                         alert("No se pudo iniciar el juego: " + (elegido ? elegido.error : "Error desconocido"));
                     }
                 }
@@ -5768,4 +5770,218 @@ function sonarNotificacion() {
             osc.stop(inicio + 0.2);
         });
     } catch (e) { /* sin sonido */ }
+}
+
+// ---------- Emulador de Game Boy de la app (ui/gameboy.js) ----------
+
+const GB_TECLAS = { ArrowRight: 'derecha', ArrowLeft: 'izquierda', ArrowUp: 'arriba', ArrowDown: 'abajo',
+    KeyX: 'a', KeyZ: 'b', Enter: 'start', ShiftLeft: 'select', ShiftRight: 'select' };
+// Joystick con distribución estándar; A y B por posición, como en la Game Boy (A a la derecha, B abajo)
+const GB_JOYSTICK = { 1: 'a', 0: 'b', 8: 'select', 9: 'start', 12: 'arriba', 13: 'abajo', 14: 'izquierda', 15: 'derecha' };
+const GB_MS_POR_CUADRO = 1000 / 59.73;
+// Cuatro tonos de claro a oscuro
+const GB_PALETAS = {
+    verde: [[0xE0, 0xF8, 0xD0], [0x88, 0xC0, 0x70], [0x34, 0x68, 0x56], [0x08, 0x18, 0x20]],
+    original: [[0x9B, 0xBC, 0x0F], [0x8B, 0xAC, 0x0F], [0x30, 0x62, 0x30], [0x0F, 0x38, 0x0F]],
+    pocket: [[0xE8, 0xE8, 0xE0], [0xA8, 0xA8, 0xA0], [0x60, 0x60, 0x58], [0x18, 0x18, 0x18]],
+    light: [[0x9C, 0xF7, 0xD8], [0x48, 0xC8, 0xA8], [0x1C, 0x80, 0x70], [0x0C, 0x34, 0x30]],
+    byn: [[0xFF, 0xFF, 0xFF], [0xAA, 0xAA, 0xAA], [0x55, 0x55, 0x55], [0x00, 0x00, 0x00]],
+    app: [[0x66, 0xFC, 0xF1], [0x45, 0xA2, 0x9E], [0x1F, 0x28, 0x33], [0x0B, 0x0C, 0x10]],
+};
+const gbAjustes = { filtro: 'nitido', paleta: 'verde', marco: 'si', volumen: '70' };   // se guardan con recordar()
+let gbAjustesCargados = false;
+let gbActual = null;   // { gb, contexto, imagen, capa, ultimo, acumulado, guardada, joystick, audio }
+
+// Pasa bytes a base64 por partes (de una sola vez, una ROM grande supera el límite de argumentos)
+function bytesABase64(bytes) {
+    let texto = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) texto += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(texto);
+}
+
+function base64ABytes(b64) {
+    return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+}
+
+// Arranca el juego que mandó Python (respuesta de lanzar_juego con interno: "gb")
+async function abrirGameBoy(res) {
+    let gb;
+    try {
+        gb = new GameBoy(base64ABytes(res.rom), res.partida ? base64ABytes(res.partida) : null);
+    } catch (e) {
+        window.pywebview.api.cerrar_juego_interno(null);
+        alert('No se pudo iniciar el juego: ' + e.message);
+        return;
+    }
+    if (!gbAjustesCargados) {
+        try {
+            const recuerdos = await window.pywebview.api.obtener_recuerdos() || {};
+            for (const clave in gbAjustes) if (recuerdos['gb_' + clave]) gbAjustes[clave] = recuerdos['gb_' + clave];
+        } catch (e) { /* quedan los de siempre */ }
+        gbAjustesCargados = true;
+    }
+    const canvas = document.getElementById('gb-canvas');
+    const contexto = canvas.getContext('2d');
+    const capa = document.createElement('canvas');   // para la estela: el cuadro nuevo se pinta encima del anterior a medias
+    capa.width = GameBoy.ANCHO; capa.height = GameBoy.ALTO;
+    const partida = gb.partida();
+    gbActual = { gb, contexto, imagen: contexto.createImageData(GameBoy.ANCHO, GameBoy.ALTO), capa, ultimo: performance.now(),
+        acumulado: 0, guardada: partida ? partida.slice() : null, joystick: {}, audio: null };
+    iniciarSonidoGameBoy(gbActual);
+    aplicarAjustesGameBoy();
+    document.getElementById('gb-titulo').textContent = res.titulo;
+    document.getElementById('gb-ajustes').style.display = 'none';
+    document.getElementById('gb-modal').style.display = 'flex';
+    document.addEventListener('keydown', teclaGameBoy, true);
+    document.addEventListener('keyup', teclaGameBoy, true);
+    gbActual.intervaloGuardado = setInterval(guardarGameBoy, 5000);
+    requestAnimationFrame(cuadroGameBoy);
+}
+
+// Corre los cuadros que correspondan al tiempo pasado (así va a 60 por segundo con cualquier monitor)
+function cuadroGameBoy(ahora) {
+    const actual = gbActual;
+    if (!actual) return;
+    leerJoystickGameBoy(actual);
+    actual.acumulado = Math.min(actual.acumulado + ahora - actual.ultimo, GB_MS_POR_CUADRO * 4);   // sin avalancha tras una pausa
+    actual.ultimo = ahora;
+    let dibujar = false;
+    while (actual.acumulado >= GB_MS_POR_CUADRO) {
+        actual.gb.cuadro();
+        actual.acumulado -= GB_MS_POR_CUADRO;
+        dibujar = true;
+    }
+    if (dibujar) {
+        enviarSonidoGameBoy(actual);
+        actual.imagen.data.set(actual.gb.pantalla);
+        if (gbAjustes.filtro === 'estela') {
+            // La pantalla original tardaba en cambiar: queda medio rastro del cuadro anterior
+            actual.capa.getContext('2d').putImageData(actual.imagen, 0, 0);
+            actual.contexto.globalAlpha = 0.5;
+            actual.contexto.drawImage(actual.capa, 0, 0);
+            actual.contexto.globalAlpha = 1;
+        } else {
+            actual.contexto.putImageData(actual.imagen, 0, 0);
+        }
+    }
+    requestAnimationFrame(cuadroGameBoy);
+}
+
+// ---- Sonido: cada tanda de muestras se programa justo detrás de la anterior ----
+
+function iniciarSonidoGameBoy(actual) {
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const ganancia = ctx.createGain();
+        ganancia.connect(ctx.destination);
+        actual.audio = { ctx, ganancia, siguiente: 0 };
+        actual.gb.sonido.configurar(ctx.sampleRate);
+    } catch (e) {
+        console.warn('[GAME BOY] Sin sonido:', e);
+    }
+}
+
+function enviarSonidoGameBoy(actual) {
+    const muestras = actual.gb.sonido.tomar();
+    const audio = actual.audio;
+    if (!audio || !muestras.length) return;
+    if (audio.ctx.state === 'suspended') { audio.ctx.resume(); return; }   // el navegador lo habilita tras tocar una tecla
+    const n = muestras.length / 2;
+    const buffer = audio.ctx.createBuffer(2, n, audio.ctx.sampleRate);
+    const izq = buffer.getChannelData(0), der = buffer.getChannelData(1);
+    for (let i = 0; i < n; i++) { izq[i] = muestras[i * 2]; der[i] = muestras[i * 2 + 1]; }
+    const ahora = audio.ctx.currentTime;
+    if (audio.siguiente < ahora + 0.01) audio.siguiente = ahora + 0.05;   // se vació la cola: arranca con un poco de margen
+    if (audio.siguiente > ahora + 0.25) return;                           // muy adelantado: se descarta para no sumar demora
+    const fuente = audio.ctx.createBufferSource();
+    fuente.buffer = buffer;
+    fuente.connect(audio.ganancia);
+    fuente.start(audio.siguiente);
+    audio.siguiente += buffer.duration;
+}
+
+// ---- Configuración (botón de arriba a la izquierda) ----
+
+function alternarAjustesGameBoy() {
+    const panel = document.getElementById('gb-ajustes');
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+}
+
+function cambiarAjusteGameBoy(clave, valor) {
+    gbAjustes[clave] = String(valor);
+    window.pywebview.api.recordar('gb_' + clave, gbAjustes[clave]).catch(() => {});
+    aplicarAjustesGameBoy();
+}
+
+function aplicarAjustesGameBoy() {
+    document.getElementById('gb-filtro').value = gbAjustes.filtro;
+    document.getElementById('gb-paleta').value = gbAjustes.paleta;
+    document.getElementById('gb-marco').checked = gbAjustes.marco === 'si';
+    document.getElementById('gb-volumen').value = gbAjustes.volumen;
+    document.getElementById('gb-pantalla').className = 'gb-pantalla filtro-' + gbAjustes.filtro;
+    document.getElementById('gb-cuerpo').className = 'gb-cuerpo ' + (gbAjustes.marco === 'si' ? 'con-marco' : 'sin-marco');
+    if (!gbActual) return;
+    gbActual.gb.ponerPaleta(GB_PALETAS[gbAjustes.paleta] || GB_PALETAS.verde);
+    if (gbActual.audio) gbActual.audio.ganancia.gain.value = Number(gbAjustes.volumen) / 100;
+}
+
+// ---- Controles ----
+
+// Teclado: mientras el juego está abierto, las teclas son solo para él (salvo en el panel de configuración)
+function teclaGameBoy(ev) {
+    if (!gbActual) return;
+    const panel = document.getElementById('gb-ajustes');
+    if (ev.code === 'Escape') {
+        if (ev.type === 'keydown') {
+            if (panel.style.display !== 'none') panel.style.display = 'none';
+            else cerrarGameBoy();
+        }
+    } else if (GB_TECLAS[ev.code] && !panel.contains(ev.target)) {
+        if (gbActual.audio && gbActual.audio.ctx.state === 'suspended') gbActual.audio.ctx.resume();
+        gbActual.gb.boton(GB_TECLAS[ev.code], ev.type === 'keydown');
+    } else {
+        return;
+    }
+    ev.preventDefault();
+    ev.stopPropagation();
+}
+
+function leerJoystickGameBoy(actual) {
+    const mando = navigator.getGamepads ? [...navigator.getGamepads()].find(m => m) : null;
+    if (!mando) return;
+    const ahora = {};
+    for (const [indice, boton] of Object.entries(GB_JOYSTICK)) {
+        if (mando.buttons[indice] && mando.buttons[indice].pressed) ahora[boton] = true;
+    }
+    const [x, y] = mando.axes;
+    if (x < -0.5) ahora.izquierda = true;
+    if (x > 0.5) ahora.derecha = true;
+    if (y < -0.5) ahora.arriba = true;
+    if (y > 0.5) ahora.abajo = true;
+    for (const boton of new Set([...Object.keys(ahora), ...Object.keys(actual.joystick)])) {
+        if (!!ahora[boton] !== !!actual.joystick[boton]) actual.gb.boton(boton, !!ahora[boton]);
+    }
+    actual.joystick = ahora;
+}
+
+// Guarda la partida en el .sav solo si el juego la cambió
+function guardarGameBoy() {
+    const actual = gbActual;
+    const partida = actual && actual.gb.partida();
+    if (!partida || partida.every((v, i) => v === actual.guardada[i])) return;
+    actual.guardada = partida.slice();
+    window.pywebview.api.guardar_partida_interna(bytesABase64(partida));
+}
+
+function cerrarGameBoy() {
+    const actual = gbActual;
+    if (!actual) return;
+    gbActual = null;
+    clearInterval(actual.intervaloGuardado);
+    document.removeEventListener('keydown', teclaGameBoy, true);
+    document.removeEventListener('keyup', teclaGameBoy, true);
+    document.getElementById('gb-modal').style.display = 'none';
+    if (actual.audio) actual.audio.ctx.close();
+    const partida = actual.gb.partida();
+    window.pywebview.api.cerrar_juego_interno(partida ? bytesABase64(partida) : null);
 }

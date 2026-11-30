@@ -477,6 +477,49 @@
         </div>
     </div>
 
+    <!-- EMULADOR DE GAME BOY DE LA APP: el juego corre en el canvas, con un marco de la parte de arriba de la Game Boy -->
+    <div id="gb-modal" class="modal gb-modal" style="display: none;">
+        <button class="gb-boton-ajustes" onclick="alternarAjustesGameBoy()" title="Configuración"><svg class="icono" aria-hidden="true"><use href="iconos.svg#i-settings"/></svg></button>
+        <span id="gb-titulo" class="gb-titulo"></span>
+        <button class="gb-cerrar" onclick="cerrarGameBoy()" title="Cerrar (Esc)">×</button>
+        <div id="gb-ajustes" class="gb-ajustes" style="display: none;">
+            <h3>Configuración</h3>
+            <label>Filtro
+                <select id="gb-filtro" onchange="cambiarAjusteGameBoy('filtro', this.value)">
+                    <option value="nitido">Píxeles nítidos</option>
+                    <option value="suave">Suavizado</option>
+                    <option value="lineas">Líneas de escaneo</option>
+                    <option value="crt">CRT (televisor)</option>
+                    <option value="lcd">LCD (grilla de puntos)</option>
+                    <option value="estela">LCD con estela (como la pantalla original)</option>
+                </select>
+            </label>
+            <label>Colores
+                <select id="gb-paleta" onchange="cambiarAjusteGameBoy('paleta', this.value)">
+                    <option value="verde">Verde clásico</option>
+                    <option value="original">Verde original (1989)</option>
+                    <option value="pocket">Gris (Pocket)</option>
+                    <option value="light">Verde azulado (Light)</option>
+                    <option value="byn">Blanco y negro</option>
+                    <option value="app">Colores de RetroEmulator</option>
+                </select>
+            </label>
+            <label class="gb-check"><input type="checkbox" id="gb-marco" onchange="cambiarAjusteGameBoy('marco', this.checked ? 'si' : 'no')"> Marco de Game Boy</label>
+            <label>Volumen
+                <input type="range" id="gb-volumen" min="0" max="100" step="5" oninput="cambiarAjusteGameBoy('volumen', this.value)">
+            </label>
+            <p class="gb-ayuda">Flechas: mover · X: A · Z: B · Enter: Start · Shift: Select · Esc: cerrar. También anda con joystick.</p>
+        </div>
+        <div id="gb-cuerpo" class="gb-cuerpo con-marco">
+            <div class="gb-bisel">
+                <div class="gb-bisel-lineas"><span>DOT MATRIX</span></div>
+                <div class="gb-led-zona"><i class="gb-led"></i><span>BATERÍA</span></div>
+                <div id="gb-pantalla" class="gb-pantalla filtro-nitido"><canvas id="gb-canvas" width="160" height="144"></canvas></div>
+            </div>
+            <p class="gb-marca">RetroEmulator <small>POCKET</small></p>
+        </div>
+    </div>
+
     <!-- SELECTOR DE ESTADO: se abre al hacer clic en tu estado, en tu perfil -->
     <div id="estado-modal" class="modal" style="display: none;" onclick="if (event.target === this) cerrarSelectorEstado()">
         <div class="dialog-card estado-card" role="dialog" aria-labelledby="estado-titulo">
@@ -889,6 +932,7 @@
 
     <script src="vendor/supabase-2.45.4.js"></script>
     <script src="llamadas.js"></script>
+    <script src="gameboy.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

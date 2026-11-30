@@ -250,6 +250,14 @@ class API:
         return launcher.ejecutar_juego(
             game_id, al_iniciar=self._al_iniciar_juego, al_cerrar=self._al_cerrar_juego, variante=variante)
 
+    def guardar_partida_interna(self, datos_b64):
+        """Emulador de la app: guarda la partida (.sav) mientras se juega."""
+        return launcher.guardar_partida_interna(datos_b64)
+
+    def cerrar_juego_interno(self, datos_b64=None):
+        """Emulador de la app: el juego se cerró; guarda la partida y suma el tiempo jugado."""
+        return launcher.cerrar_interno(datos_b64)
+
     def _al_iniciar_juego(self, titulo, consola):
         """Avisa a tus amigos a qué jugás (si no lo desactivaste en Privacidad)."""
         with self._lock_juegos:
@@ -870,7 +878,12 @@ class API:
         return {"exito": True, "id": juego_id}
 
     # Dónde quedaste: vista, consola y orden de la biblioteca. Solo estas claves, para no tocar otros ajustes.
-    RECUERDOS = {"vista": ("biblioteca", "social", "noticias", "catalogo"), "consola": None, "orden": ("alfabetico", "recientes", "tiempo")}
+    RECUERDOS = {"vista": ("biblioteca", "social", "noticias", "catalogo"), "consola": None, "orden": ("alfabetico", "recientes", "tiempo"),
+                 # Emulador de Game Boy de la app
+                 "gb_filtro": ("nitido", "suave", "lineas", "crt", "lcd", "estela"),
+                 "gb_paleta": ("verde", "original", "pocket", "light", "byn", "app"),
+                 "gb_marco": ("si", "no"),
+                 "gb_volumen": tuple(str(v) for v in range(0, 101, 5))}
 
     def marcar_arranque(self, etapa):
         """Modo medición: la página avisa cada etapa del arranque."""

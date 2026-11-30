@@ -1,5 +1,6 @@
 # Pruebas de errores ya corregidos, para que no vuelvan a aparecer.
 """Regresiones de la revisión del 2026-11-03. Ejecutar: python -m unittest discover -s tests"""
+import base64
 import io
 import json
 import os
@@ -219,6 +220,34 @@ class ElegirVariante(unittest.TestCase):
         res = launcher.ejecutar_juego(self.ids[1], variante=True)
         self.assertTrue(res["exito"])
         self.assertEqual(self.lanzados, [[sys.executable, self.rom_b]])
+
+
+class EmuladorDeLaApp(unittest.TestCase):
+    """Game Boy sin emulador elegido: se abre en la app, guarda el .sav y cuenta el tiempo al cerrar."""
+    def test_abrir_guardar_y_cerrar(self):
+        with tempfile.TemporaryDirectory() as carpeta, mock.patch.object(db_local, "DB_NAME", os.path.join(carpeta, "x.db")), \
+                mock.patch.object(db_local, "usuario_id", return_value="yo"):
+            db_local.inicializar_db_local()
+            consola = next(c["id"] for c in db_local.obtener_consolas() if c["identificativo"] == "gb")
+            rom = os.path.join(carpeta, "Juego.gb")
+            with open(rom, "wb") as f:
+                f.write(b"\x01\x02")
+            db_local.registrar_juego(consola, "Juego", rom)
+            with db_local.obtener_conexion() as conn:
+                juego_id = conn.execute("SELECT id FROM juegos").fetchone()[0]
+            cerrado = threading.Event()
+            res = launcher.ejecutar_juego(juego_id, al_cerrar=lambda *a: cerrado.set())
+            self.assertEqual(res["interno"], "gb")
+            self.assertEqual(base64.b64decode(res["rom"]), b"\x01\x02")
+            self.assertIsNone(res["partida"])
+            self.assertFalse(launcher.ejecutar_juego(juego_id)["exito"])   # uno a la vez
+            self.assertTrue(launcher.cerrar_interno(base64.b64encode(b"partida").decode()))
+            self.assertTrue(cerrado.wait(5))
+            with open(os.path.join(carpeta, "Juego.sav"), "rb") as f:
+                self.assertEqual(f.read(), b"partida")
+            self.assertIsNotNone(db_local.obtener_tiempo(consola, "Juego")["ultima_vez"])
+            self.assertEqual(launcher.ejecutar_juego(juego_id)["partida"], base64.b64encode(b"partida").decode())
+            launcher.cerrar_interno()
 
 
 class PresenciaEnLlamada(unittest.TestCase):

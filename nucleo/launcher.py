@@ -1,5 +1,6 @@
 # launcher.py - Abre un juego con el emulador configurado para su consola.
 # Si hay varias versiones o discos con el mismo título, primero pide elegir uno.
+import base64
 import subprocess
 import os
 import threading
@@ -17,7 +18,7 @@ def ejecutar_juego(juego_id, al_iniciar=None, al_cerrar=None, variante=False):
         
         # 1. Obtener el título y la consola del juego seleccionado
         cursor.execute("""
-            SELECT j.titulo, j.ruta_rom, c.nombre, c.ruta_emulador, j.consola_id
+            SELECT j.titulo, j.ruta_rom, c.nombre, c.ruta_emulador, j.consola_id, c.identificativo
             FROM juegos j
             JOIN consolas c ON j.consola_id = c.id
             WHERE j.id = ?;
@@ -27,7 +28,7 @@ def ejecutar_juego(juego_id, al_iniciar=None, al_cerrar=None, variante=False):
         if not resultado:
             return {"exito": False, "error": f"No se encontró el juego con ID {juego_id}."}
 
-        titulo, ruta_rom, nombre_consola, ruta_emulador, consola_id = resultado
+        titulo, ruta_rom, nombre_consola, ruta_emulador, consola_id, identificativo = resultado
 
         # 2. Buscar si hay otros juegos con el mismo título en la misma consola (ej: multidiscos o variantes)
         cursor.execute("""
@@ -66,11 +67,15 @@ def ejecutar_juego(juego_id, al_iniciar=None, al_cerrar=None, variante=False):
     if not os.path.exists(ruta_rom):
         return {"exito": False, "error": f"El archivo de la ROM no existe: {ruta_rom}"}
 
-    # 4. Validar emulador
+    # 4. Sin emulador elegido, la Game Boy usa el de la app (ui/gameboy.js)
+    if not ruta_emulador and identificativo in INTERNOS:
+        return _abrir_interno(ruta_rom, titulo, nombre_consola, consola_id, al_iniciar, al_cerrar)
+
+    # 5. Validar emulador
     if not ruta_emulador or not os.path.exists(ruta_emulador):
         return {"exito": False, "error": f"No hay emulador configurado para {nombre_consola}."}
 
-    # 5. Lanzar el proceso
+    # 6. Lanzar el proceso
     try:
         proceso = subprocess.Popen([ruta_emulador, ruta_rom])
     except Exception as e:
@@ -83,6 +88,64 @@ def ejecutar_juego(juego_id, al_iniciar=None, al_cerrar=None, variante=False):
         daemon=True
     ).start()
     return {"exito": True}
+
+INTERNOS = {"gb"}   # consolas con emulador propio dentro de la app
+_interno = None     # juego abierto en el emulador de la app (uno a la vez)
+
+
+class _JuegoInterno:
+    """Hace de "proceso" para _vigilar: wait() espera a que la página cierre el juego."""
+    def __init__(self, ruta_rom):
+        self.ruta_sav = os.path.splitext(ruta_rom)[0] + ".sav"   # mismo nombre que usan los otros emuladores
+        self._cerrado = threading.Event()
+
+    def wait(self):
+        self._cerrado.wait()
+
+    def cerrar(self):
+        self._cerrado.set()
+
+
+# Devuelve la ROM y la partida guardada para que la página las corra, y mide el tiempo como con un emulador externo.
+def _abrir_interno(ruta_rom, titulo, consola, consola_id, al_iniciar, al_cerrar):
+    global _interno
+    if _interno:
+        return {"exito": False, "error": "Ya hay un juego abierto en el emulador de la app."}
+    juego = _JuegoInterno(ruta_rom)
+    with open(ruta_rom, "rb") as f:
+        rom = f.read()
+    partida = None
+    if os.path.exists(juego.ruta_sav):
+        with open(juego.ruta_sav, "rb") as f:
+            partida = base64.b64encode(f.read()).decode()
+    _interno = juego
+    threading.Thread(target=_vigilar, args=(juego, titulo, consola, consola_id, al_iniciar, al_cerrar), daemon=True).start()
+    return {"exito": True, "interno": "gb", "titulo": titulo, "rom": base64.b64encode(rom).decode(), "partida": partida}
+
+
+# Escribe la partida del juego abierto en su .sav (primero a un archivo aparte, para no romperla si se corta a la mitad).
+def guardar_partida_interna(datos_b64):
+    if not _interno or not datos_b64:
+        return False
+    temporal = _interno.ruta_sav + ".tmp"
+    with open(temporal, "wb") as f:
+        f.write(base64.b64decode(datos_b64))
+    os.replace(temporal, _interno.ruta_sav)
+    return True
+
+
+# La página cerró el juego: guarda la partida y deja que _vigilar sume el tiempo jugado.
+def cerrar_interno(datos_b64=None):
+    global _interno
+    if not _interno:
+        return False
+    try:
+        guardar_partida_interna(datos_b64)
+    finally:
+        _interno.cerrar()
+        _interno = None
+    return True
+
 
 # Hilo por juego: avisa al iniciar, espera a que el emulador se cierre y guarda cuánto se jugó.
 def _vigilar(proceso, titulo, consola, consola_id, al_iniciar, al_cerrar):
